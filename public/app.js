@@ -64,6 +64,7 @@ document.querySelectorAll('.aba').forEach(aba => {
     const tela = aba.dataset.tela;
     document.getElementById('tela-' + tela).classList.add('ativa');
     if (tela === 'hoje') carregarHoje();
+    if (tela === 'conversas') carregarConversas();
     if (tela === 'dashboard') carregarDashboard();
     if (tela === 'funil') carregarFunil();
     if (tela === 'clientes') carregarClientes();
@@ -119,6 +120,262 @@ function renderListaHoje(elId, itens, vazioMsg) {
       <div class="acao">${esc(c.proxima_acao || 'Follow-up')}<br><span class="quando">${fmtData(c.proxima_acao_data)}</span></div>
     </div>
   `).join('');
+}
+
+// =================== TELA CONVERSAS (canal de entrada) ===================
+// A fila mostra o que chegou pelo WhatsApp. Nada aqui vira lead sozinho: quando o
+// telefone bate com um cliente já cadastrado, o CRM SUGERE o vínculo — quem confirma
+// é você. Conversa aleatória virando lead automático polui a base em uma semana.
+let FILTRO_CONVERSAS = 'aberta';
+
+const ROTULO_TIPO_MSG = {
+  texto: '', imagem: '📷 imagem', audio: '🎤 áudio',
+  documento: '📄 documento', contato: '👤 contato', outro: 'mensagem',
+};
+
+// "mensagem" não pluraliza com "s" — evita o "mensagems" na tela
+function plural(n, singular, plural) {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+function fmtTelefone(t) {
+  const d = String(t || '').replace(/\D/g, '');
+  const semPais = d.startsWith('55') ? d.slice(2) : d;
+  if (semPais.length >= 10) {
+    const ddd = semPais.slice(0, 2);
+    const resto = semPais.slice(2);
+    const meio = resto.length > 8 ? resto.slice(0, 5) : resto.slice(0, 4);
+    return `(${ddd}) ${meio}-${resto.slice(meio.length)}`;
+  }
+  return t || '';
+}
+
+function fmtQuando(ts) {
+  if (!ts) return '';
+  const d = new Date(ts.replace(' ', 'T'));
+  if (isNaN(d)) return ts;
+  const hoje = new Date();
+  const mesmoDia = d.toDateString() === hoje.toDateString();
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return mesmoDia ? `hoje ${hora}` : `${d.toLocaleDateString('pt-BR')} ${hora}`;
+}
+
+document.querySelectorAll('.filtros-conversas .chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.filtros-conversas .chip').forEach(c => c.classList.remove('ativo'));
+    chip.classList.add('ativo');
+    FILTRO_CONVERSAS = chip.dataset.estado;
+    carregarConversas();
+  });
+});
+
+async function carregarConversas() {
+  const url = FILTRO_CONVERSAS ? `/api/conversas?estado=${FILTRO_CONVERSAS}` : '/api/conversas';
+  const [lista, todas] = await Promise.all([api('GET', url), api('GET', '/api/conversas')]);
+
+  const naFila = todas.filter(c => c.estado === 'aberta').length;
+  const vinculadas = todas.filter(c => c.estado === 'vinculada').length;
+  // na fila, mas o telefone já pertence a um cliente cadastrado — candidatas a vínculo
+  const jaCadastrados = todas.filter(c => c.estado === 'aberta' && c.cliente_sugerido).length;
+
+  document.getElementById('resumo-conversas').innerHTML = `
+    <div class="stat-card ${naFila ? 'alerta' : ''}">
+      <div class="stat-num">${naFila}</div><div class="stat-lbl">Na fila</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num">${jaCadastrados}</div><div class="stat-lbl">Já no CRM</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num">${vinculadas}</div><div class="stat-lbl">Vinculadas</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num">${todas.length}</div><div class="stat-lbl">Total</div>
+    </div>`;
+
+  atualizarBadgeConversas(naFila);
+  renderConversas(lista);
+}
+
+// Sinal na aba: a fila só ajuda quem lembra de abrir a fila.
+function atualizarBadgeConversas(qtd) {
+  const badge = document.getElementById('badge-conversas');
+  if (!badge) return;
+  badge.textContent = qtd;
+  badge.classList.toggle('escondido', !qtd);
+}
+
+function renderConversas(lista) {
+  const el = document.getElementById('lista-conversas');
+  if (!lista.length) {
+    el.innerHTML = `<div class="vazio">Nenhuma conversa ${
+      FILTRO_CONVERSAS === 'aberta' ? 'na fila' : 'neste filtro'
+    }. Mensagens recebidas no WhatsApp aparecem aqui.</div>`;
+    return;
+  }
+
+  el.innerHTML = lista.map(c => {
+    const previa = c.ultima_mensagem_texto
+      ? esc(c.ultima_mensagem_texto).slice(0, 90)
+      : `<i>${ROTULO_TIPO_MSG[c.ultima_mensagem_tipo] || 'mensagem'}</i>`;
+
+    const sugestao = c.cliente_sugerido
+      ? `<div class="sugestao">Este telefone já é de <b>${esc(c.cliente_sugerido.nome)}</b>
+           <button class="btn mini" onclick="event.stopPropagation(); vincularConversa(${c.id}, ${c.cliente_sugerido.id})">Vincular</button>
+         </div>`
+      : '';
+
+    const vinculo = c.cliente_id
+      ? `<span class="tag-vinculada">${esc(c.cliente_nome || 'cliente')}</span>`
+      : '';
+
+    return `
+      <div class="item conversa" onclick="abrirConversa(${c.id})">
+        <div class="info">
+          <b>${esc(c.nome_perfil || fmtTelefone(c.telefone))}</b> ${vinculo}
+          <small>${fmtTelefone(c.telefone)} · ${plural(c.total_mensagens, 'mensagem', 'mensagens')}</small>
+          <div class="previa">${previa}</div>
+          ${sugestao}
+        </div>
+        <div class="acao">
+          <span class="quando">${fmtQuando(c.ultima_mensagem_em)}</span>
+          <span class="estado-conversa ${c.estado}">${c.estado}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function abrirConversa(id) {
+  const c = await api('GET', '/api/conversas/' + id);
+
+  const mensagens = (c.mensagens || []).map(m => `
+    <div class="msg ${m.direcao}">
+      <div class="msg-corpo">${
+        m.texto ? esc(m.texto) : `<i>${ROTULO_TIPO_MSG[m.tipo] || 'mensagem'}</i>`
+      }</div>
+      <div class="meta">${fmtQuando(m.timestamp)}</div>
+    </div>`).join('') || '<div class="vazio">Sem mensagens.</div>';
+
+  const acoes = c.cliente_id
+    ? `<button class="btn primario" onclick="abrirFicha(${c.cliente_id})">Abrir ficha do cliente</button>`
+    : `<button class="btn primario" onclick="abrirHandoff(${c.id})">Virar lead</button>
+       <button class="btn" onclick="escolherClienteParaVincular(${c.id})">Vincular a cliente existente</button>`;
+
+  const arquivo = c.estado === 'arquivada'
+    ? `<button class="btn" onclick="desarquivarConversa(${c.id})">Desarquivar</button>`
+    : `<button class="btn" onclick="arquivarConversa(${c.id})">Arquivar</button>`;
+
+  abrirModal(`
+    <h1>${esc(c.nome_perfil || fmtTelefone(c.telefone))}</h1>
+    <p class="subtitulo">${fmtTelefone(c.telefone)} · via ${esc(c.provedor)} ${
+      c.cliente_nome ? `· vinculada a <b>${esc(c.cliente_nome)}</b>` : ''
+    }</p>
+
+    <div class="ficha-secao">
+      <h3>Conversa</h3>
+      <div class="conversa-historico">${mensagens}</div>
+    </div>
+
+    <div class="acoes-modal">
+      ${acoes}
+      ${arquivo}
+    </div>
+  `);
+}
+
+// Handoff: a ficha nasce preenchida com o que a conversa já sabe. O que o CRM não
+// tem como saber (valor, etapa) fica em branco para você decidir.
+async function abrirHandoff(conversaId) {
+  const c = await api('GET', '/api/conversas/' + conversaId);
+  const op = (val, atual, label) => `<option value="${val}" ${val === atual ? 'selected' : ''}>${label}</option>`;
+
+  abrirModal(`
+    <h1>Virar lead</h1>
+    <p class="subtitulo">A conversa vira um cliente novo e o histórico entra na ficha dele.</p>
+    <div class="linha">
+      <div class="campo"><label>Nome *</label><input id="h_nome" value="${esc(c.nome_perfil || '')}" placeholder="Como a pessoa se chama" /></div>
+      <div class="campo"><label>Empresa</label><input id="h_empresa" value="" /></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label>Telefone</label><input id="h_telefone" value="${esc(c.telefone)}" /></div>
+      <div class="campo"><label>Origem</label><input id="h_origem" value="whatsapp" /></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label>Tipo de cliente</label><select id="h_tipo">
+        ${op('b2b', 'b2b', 'Empresa (B2B)')}${op('autonomo', 'b2b', 'Autônomo')}${op('publico', 'b2b', 'Setor público')}
+      </select></div>
+      <div class="campo"><label>Etapa do funil</label><select id="h_etapa">
+        ${ETAPAS.map(e => op(e.id, 'novo', e.nome)).join('')}
+      </select></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label>Valor estimado (R$)</label><input id="h_valor" type="number" placeholder="deixe vazio se ainda não sabe" /></div>
+      <div class="campo"><label>Próxima ação</label><input id="h_acao" placeholder="Responder, qualificar..." /></div>
+    </div>
+    <div class="acoes-modal">
+      <button class="btn primario" onclick="confirmarHandoff(${conversaId})">Criar lead com o histórico</button>
+      <button class="btn" onclick="abrirConversa(${conversaId})">Cancelar</button>
+    </div>
+  `);
+}
+
+async function confirmarHandoff(conversaId) {
+  const dados = {
+    nome: val('h_nome'), empresa: val('h_empresa'), telefone: val('h_telefone'),
+    origem: val('h_origem'), tipo_cliente: val('h_tipo'), etapa: val('h_etapa'),
+    valor_estimado: val('h_valor'), proxima_acao: val('h_acao'),
+  };
+  if (!dados.nome) return toast('Informe o nome do contato.', true);
+  try {
+    const r = await api('POST', `/api/conversas/${conversaId}/handoff`, dados);
+    toast(`Lead criado com ${plural(r.interacoes_importadas, 'mensagem', 'mensagens')} no histórico.`);
+    fecharModal();
+    carregarConversas();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function escolherClienteParaVincular(conversaId) {
+  const clientes = await api('GET', '/api/clientes');
+  const opcoes = clientes.map(c =>
+    `<option value="${c.id}">${esc(c.nome)}${c.empresa ? ' — ' + esc(c.empresa) : ''}</option>`
+  ).join('');
+
+  abrirModal(`
+    <h1>Vincular a cliente existente</h1>
+    <p class="subtitulo">O histórico da conversa entra na ficha desse cliente.</p>
+    <div class="campo"><label>Cliente</label><select id="v_cliente">${opcoes}</select></div>
+    <div class="acoes-modal">
+      <button class="btn primario" onclick="vincularConversa(${conversaId}, null)">Vincular</button>
+      <button class="btn" onclick="abrirConversa(${conversaId})">Cancelar</button>
+    </div>
+  `);
+}
+
+async function vincularConversa(conversaId, clienteId) {
+  const id = clienteId || Number(document.getElementById('v_cliente').value);
+  try {
+    const r = await api('POST', `/api/conversas/${conversaId}/vincular`, { cliente_id: id });
+    toast(`Conversa vinculada — ${plural(r.interacoes_importadas, 'mensagem', 'mensagens')} no histórico.`);
+    fecharModal();
+    carregarConversas();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function arquivarConversa(id) {
+  try {
+    await api('POST', `/api/conversas/${id}/arquivar`);
+    toast('Conversa arquivada. Se chegar mensagem nova, ela volta para a fila.');
+    fecharModal();
+    carregarConversas();
+  } catch (err) { toast(err.message, true); }
+}
+
+async function desarquivarConversa(id) {
+  try {
+    await api('POST', `/api/conversas/${id}/desarquivar`);
+    toast('Conversa de volta à fila.');
+    fecharModal();
+    carregarConversas();
+  } catch (err) { toast(err.message, true); }
 }
 
 // =================== TELA FUNIL (KANBAN) ===================
@@ -347,6 +604,7 @@ function val(id) { return document.getElementById(id).value.trim(); }
 function recarregarTelaAtiva() {
   const ativa = document.querySelector('.aba.ativa').dataset.tela;
   if (ativa === 'hoje') carregarHoje();
+  if (ativa === 'conversas') carregarConversas();
   if (ativa === 'dashboard') carregarDashboard();
   if (ativa === 'funil') carregarFunil();
   if (ativa === 'clientes') carregarClientes();
@@ -584,6 +842,11 @@ function mostrarApp() {
   const ehAdmin = !!(USUARIO && USUARIO.papel === 'admin');
   document.getElementById('btnUsuarios').style.display = ehAdmin ? '' : 'none';
   document.getElementById('btnIntegracoes').style.display = ehAdmin ? '' : 'none';
+  document.getElementById('btnCanal').style.display = ehAdmin ? '' : 'none';
+  // conta a fila de conversas ao entrar, para o aviso na aba já aparecer
+  api('GET', '/api/conversas?estado=aberta')
+    .then(l => atualizarBadgeConversas(l.length))
+    .catch(() => {});
 }
 
 document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -621,6 +884,7 @@ document.getElementById('btnUsuario').addEventListener('click', (e) => {
 document.addEventListener('click', () => dropdown.classList.add('escondido'));
 document.getElementById('btnSair').addEventListener('click', sair);
 document.getElementById('btnIntegracoes').addEventListener('click', abrirIntegracoes);
+document.getElementById('btnCanal').addEventListener('click', abrirCanalWhatsApp);
 document.getElementById('btnUsuarios').addEventListener('click', abrirUsuarios);
 document.getElementById('btnSenha').addEventListener('click', abrirTrocarSenha);
 
@@ -838,6 +1102,61 @@ async function revogarKey(id) {
   catch (err) { toast(err.message, true); }
 }
 
+// =================== CANAL WHATSAPP (somente admin) ===================
+// A credencial do provedor NÃO passa por aqui: ela vive no arquivo .env do servidor.
+// Esta tela mostra o estado da configuração e o endereço que você precisa cadastrar
+// no painel do provedor — nada de segredo entra ou sai.
+async function abrirCanalWhatsApp() {
+  const c = await api('GET', '/api/canal/whatsapp');
+  const sinal = (ok, simOk, naoOk) =>
+    `<span class="dado-sinal ${ok ? 'ok' : 'falta'}">${ok ? simOk : naoOk}</span>`;
+
+  abrirModal(`
+    <h1>Canal WhatsApp</h1>
+    <p class="subtitulo">Onde as conversas entram no CRM.</p>
+
+    <div class="ficha-secao">
+      <h3>Configuração atual</h3>
+      <div class="dado"><span>Provedor:</span> ${esc(c.provedor)} ${
+        c.provedorSuportado ? '' : sinal(false, '', 'não suportado nesta versão')}</div>
+      <div class="dado"><span>Servidor:</span> ${esc(c.baseUrl || '—')}</div>
+      <div class="dado"><span>Instância:</span> ${esc(c.instancia || '—')}</div>
+      <div class="dado"><span>Número:</span> ${c.numero ? fmtTelefone(c.numero) : '—'}</div>
+      <div class="dado"><span>Credencial:</span> ${sinal(c.credencialPresente, 'configurada', 'faltando no .env')}</div>
+      <div class="dado"><span>Segredo do webhook:</span> ${sinal(c.segredoWebhookPresente, 'configurado', 'faltando — o canal está fechado')}</div>
+    </div>
+
+    <div class="ficha-secao">
+      <h3>Endereço para cadastrar no provedor</h3>
+      <p class="sub">Cadastre esta URL no painel do provedor, com o header
+        <code>x-webhook-token</code> igual ao segredo do seu <code>.env</code>.</p>
+      <div class="campo"><input id="webhook-url" readonly value="${esc(c.webhookUrl)}" /></div>
+    </div>
+
+    <div class="ficha-secao">
+      <h3>Teste de conexão</h3>
+      <div id="canal-resultado" class="dado">Clique para consultar o provedor agora.</div>
+    </div>
+
+    <div class="acoes-modal">
+      <button class="btn primario" onclick="testarCanal()">Testar conexão</button>
+      <button class="btn" onclick="fecharModal()">Fechar</button>
+    </div>
+  `);
+}
+
+async function testarCanal() {
+  const el = document.getElementById('canal-resultado');
+  el.textContent = 'Consultando o provedor...';
+  try {
+    const r = await api('POST', '/api/canal/whatsapp/testar');
+    el.innerHTML = `<span class="dado-sinal ${r.conectado ? 'ok' : 'falta'}">${
+      r.conectado ? 'Conectado' : 'Não conectado'}</span> ${esc(r.detalhe)}`;
+  } catch (err) {
+    el.innerHTML = `<span class="dado-sinal falta">Falhou</span> ${esc(err.message)}`;
+  }
+}
+
 // expor funcoes usadas no HTML inline
 Object.assign(window, {
   abrirFicha, abrirFormulario, salvarCliente, salvarInteracao, exportarCliente, excluirCliente,
@@ -846,6 +1165,8 @@ Object.assign(window, {
   abrirUsuarios, criarUsuario, abrirEditarUsuario, salvarUsuario,
   redefinirSenhaUsuario, excluirUsuario, salvarPropriaSenha, fecharModal,
   carregarDashboard,
+  abrirConversa, abrirHandoff, confirmarHandoff, vincularConversa,
+  escolherClienteParaVincular, arquivarConversa, desarquivarConversa, testarCanal,
 });
 
 // =================== INICIALIZAÇÃO ===================

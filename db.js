@@ -83,6 +83,51 @@ CREATE TABLE IF NOT EXISTS api_keys (
   criada_por INTEGER,
   FOREIGN KEY (criada_por) REFERENCES usuarios(id) ON DELETE SET NULL
 );
+
+-- ===== CANAL DE ENTRADA (WhatsApp) =====
+
+-- Um fio de diálogo com um número. Existe ANTES de haver cliente: é isso que
+-- permite a conversa esperar na fila até alguém decidir se ela é negócio.
+-- cliente_id ON DELETE SET NULL: excluir um cliente não pode apagar por efeito
+-- colateral o registro de que a conversa existiu — quem decide o que apagar no
+-- pedido do titular é o serviço, explicitamente.
+CREATE TABLE IF NOT EXISTS conversas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provedor TEXT NOT NULL,                        -- evolution | zapi
+  instancia TEXT NOT NULL DEFAULT '',            -- '' e nao NULL: NULL quebraria o indice unico
+  telefone TEXT NOT NULL,                        -- como o provedor entrega (digitos + pais)
+  telefone_chave TEXT NOT NULL,                  -- 8 ultimos digitos, p/ reconhecer cliente existente
+  nome_perfil TEXT,
+  cliente_id INTEGER,                            -- NULL ate o handoff
+  estado TEXT NOT NULL DEFAULT 'aberta',         -- aberta | vinculada | arquivada
+  consentimento TEXT DEFAULT 'desconhecido',     -- optin | optout | desconhecido (usado na F4)
+  ultima_mensagem_em TEXT,
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_conversa_tel ON conversas(provedor, instancia, telefone);
+CREATE INDEX IF NOT EXISTS idx_conversa_chave ON conversas(telefone_chave);
+CREATE INDEX IF NOT EXISTS idx_conversa_estado ON conversas(estado, ultima_mensagem_em);
+
+-- Cada mensagem trocada dentro de uma conversa.
+-- O indice unico (conversa_id, externo_id) e o que faz o reenvio do mesmo evento
+-- pelo provedor NAO duplicar o historico.
+CREATE TABLE IF NOT EXISTS mensagens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversa_id INTEGER NOT NULL,
+  externo_id TEXT,                               -- id atribuido pelo provedor
+  direcao TEXT NOT NULL,                         -- entrada | saida
+  tipo TEXT NOT NULL,                            -- texto | imagem | audio | documento | contato | outro
+  texto TEXT,
+  midia_url TEXT,                                -- referencia no provedor (nao baixamos arquivo)
+  status TEXT,                                   -- recebida | enviada | entregue | lida | falhou
+  enviada_por TEXT,                              -- contato | humano | ia | campanha
+  timestamp TEXT NOT NULL,                       -- quando aconteceu (convertido do epoch)
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  FOREIGN KEY (conversa_id) REFERENCES conversas(id) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_msg_externo ON mensagens(conversa_id, externo_id);
+CREATE INDEX IF NOT EXISTS idx_msg_conversa ON mensagens(conversa_id, timestamp);
 `);
 
 // ===== MIGRACOES =====

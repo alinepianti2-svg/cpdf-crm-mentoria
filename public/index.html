@@ -35,6 +35,7 @@
     </div>
     <nav class="abas">
       <button class="aba ativa" data-tela="hoje">Hoje</button>
+      <button class="aba" data-tela="conversas">Conversas <span id="badge-conversas" class="aba-badge escondido">0</span></button>
       <button class="aba" data-tela="dashboard">Dashboard</button>
       <button class="aba" data-tela="funil">Funil</button>
       <button class="aba" data-tela="clientes">Clientes</button>
@@ -46,6 +47,7 @@
         <div id="usuario-dropdown" class="dropdown escondido">
           <button id="btnUsuarios" class="dropdown-item">Usuários</button>
           <button id="btnIntegracoes" class="dropdown-item">Integrações (API)</button>
+          <button id="btnCanal" class="dropdown-item">Canal WhatsApp</button>
           <button id="btnSenha" class="dropdown-item">Trocar minha senha</button>
           <button id="btnSair" class="dropdown-item">Sair</button>
         </div>
@@ -76,6 +78,26 @@
         <h2 class="bloco-titulo"><span class="ponto"></span> Próximos</h2>
         <div id="lista-futuros" class="lista"></div>
       </div>
+    </section>
+
+    <!-- TELA CONVERSAS (canal de entrada) -->
+    <section id="tela-conversas" class="tela">
+      <div class="cabecalho-tela">
+        <span class="eyebrow">Canal de entrada</span>
+        <h1 class="display-tela">Conversas do <em>WhatsApp</em></h1>
+        <p class="sub">Nem toda conversa é um lead. Você decide qual vira cliente.</p>
+      </div>
+
+      <div class="resumo" id="resumo-conversas"></div>
+
+      <div class="filtros-conversas">
+        <button class="chip ativo" data-estado="aberta">Na fila</button>
+        <button class="chip" data-estado="vinculada">Vinculadas</button>
+        <button class="chip" data-estado="arquivada">Arquivadas</button>
+        <button class="chip" data-estado="">Todas</button>
+      </div>
+
+      <div id="lista-conversas" class="lista"></div>
     </section>
 
     <!-- TELA DASHBOARD -->

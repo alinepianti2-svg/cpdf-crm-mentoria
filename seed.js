@@ -3,8 +3,9 @@
 const db = require('./db');
 
 console.log('Limpando dados atuais...');
+db.exec('DELETE FROM mensagens; DELETE FROM conversas;');
 db.exec('DELETE FROM interacoes; DELETE FROM clientes;');
-db.exec("DELETE FROM sqlite_sequence WHERE name IN ('clientes','interacoes');");
+db.exec("DELETE FROM sqlite_sequence WHERE name IN ('clientes','interacoes','conversas','mensagens');");
 
 // Datas relativas a "hoje" = 2026-05-31 (alinhado com a tela Hoje)
 const clientes = [
@@ -133,6 +134,62 @@ const tx = db.transaction(() => {
 });
 tx();
 
+// ===== Canal de entrada: conversas de WhatsApp esperando decisão =====
+// Reproduz as três situações da fila: lead novo, telefone que já é cliente
+// (o CRM sugere o vínculo) e conversa sem interesse comercial, arquivada.
+const conversas = [
+  {
+    telefone: '5511987654321', nome_perfil: 'Paulo Menezes', estado: 'aberta',
+    mensagens: [
+      { texto: 'Boa tarde! Vi seu conteúdo sobre agentes de IA e queria entender se serve pra minha operação.', quando: '2026-05-30 09:12:00' },
+      { texto: 'Somos uma rede de 4 lojas, o atendimento no WhatsApp virou um caos.', quando: '2026-05-30 09:14:00' },
+      { tipo: 'audio', quando: '2026-05-30 09:15:00' },
+    ],
+  },
+  {
+    // mesmo telefone da Mariana Albuquerque, cadastrada acima: a fila vai sugerir o vínculo
+    telefone: '5511988771020', nome_perfil: 'Mariana A.', estado: 'aberta',
+    mensagens: [
+      { texto: 'Oi! Consegui aprovar a proposta internamente, podemos fechar essa semana?', quando: '2026-05-31 08:40:00' },
+    ],
+  },
+  {
+    telefone: '5541996321478', nome_perfil: 'Estudante', estado: 'arquivada',
+    mensagens: [
+      { texto: 'Oi, você dá aula particular de Python?', quando: '2026-05-28 20:03:00' },
+    ],
+  },
+];
+
+const insertConversa = db.prepare(`
+  INSERT INTO conversas (provedor, instancia, telefone, telefone_chave, nome_perfil, estado, ultima_mensagem_em)
+  VALUES ('evolution', 'consultoria-01', @telefone, @telefone_chave, @nome_perfil, @estado, @ultima)
+`);
+const insertMensagem = db.prepare(`
+  INSERT INTO mensagens (conversa_id, externo_id, direcao, tipo, texto, status, enviada_por, timestamp)
+  VALUES (?, ?, 'entrada', ?, ?, 'recebida', 'contato', ?)
+`);
+
+const txConversas = db.transaction(() => {
+  for (const c of conversas) {
+    const ultima = c.mensagens[c.mensagens.length - 1].quando;
+    const info = insertConversa.run({
+      telefone: c.telefone,
+      telefone_chave: c.telefone.slice(-8),
+      nome_perfil: c.nome_perfil,
+      estado: c.estado,
+      ultima,
+    });
+    c.mensagens.forEach((m, i) => {
+      insertMensagem.run(info.lastInsertRowid, `SEED-${c.telefone}-${i}`, m.tipo || 'texto', m.texto || null, m.quando);
+    });
+  }
+});
+txConversas();
+
 const total = db.prepare('SELECT COUNT(*) n FROM clientes').get().n;
 const totInter = db.prepare('SELECT COUNT(*) n FROM interacoes').get().n;
+const totConv = db.prepare('SELECT COUNT(*) n FROM conversas').get().n;
+const totMsg = db.prepare('SELECT COUNT(*) n FROM mensagens').get().n;
 console.log(`OK! ${total} clientes e ${totInter} interações inseridos.`);
+console.log(`OK! ${totConv} conversas de WhatsApp e ${totMsg} mensagens na fila.`);

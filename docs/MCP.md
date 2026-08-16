@@ -32,7 +32,7 @@ para a pessoa; o MCP/REST é para a IA.
 
 Equivalente por API (sessão admin): `POST /api/keys` e `DELETE /api/keys/:id`.
 
-## Ferramentas (11) — paridade total com a API
+## Ferramentas (15) — paridade total com a API
 
 | Ferramenta | O que faz | Escrita? |
 |---|---|:--:|
@@ -45,15 +45,31 @@ Equivalente por API (sessão admin): `POST /api/keys` e `DELETE /api/keys/:id`.
 | `atualizar_cliente` | Edita dados do cliente | ✍️ |
 | `mover_etapa` | Move no funil / define resultado | ✍️ |
 | `registrar_interacao` | Adiciona anotação ao histórico | ✍️ |
-| `exportar_cliente` | Exporta tudo do cliente (LGPD) | — |
-| `excluir_cliente` | Exclui o cliente (LGPD) — **irreversível** | ✍️🗑️ |
+| `exportar_cliente` | Exporta tudo do cliente — ficha, interações e conversas (LGPD) | — |
+| `excluir_cliente` | Exclui o cliente, o histórico e as conversas (LGPD) — **irreversível** | ✍️🗑️ |
+| `listar_conversas` | Fila de conversas do WhatsApp (filtra por estado) | — |
+| `obter_conversa` | Conversa + mensagens em ordem cronológica | — |
+| `criar_lead_de_conversa` | Handoff: conversa vira cliente e o histórico vai junto | ✍️ |
+| `vincular_conversa` | Liga a conversa a um cliente que já existe | ✍️ |
 
 Contrato detalhado (schemas de entrada, anotações) em
 [`specs/001-mcp-server-auth/contracts/mcp-tools.md`](../specs/001-mcp-server-auth/contracts/mcp-tools.md)
 — aquele documento descreve as 10 ferramentas originais; `metricas` foi acrescentada depois,
-junto com a tela Dashboard, e sua fonte é [`mcp/tools.mjs`](../mcp/tools.mjs).
+junto com a tela Dashboard, e as quatro de conversa vieram com o canal de entrada
+([feature 002](../specs/002-whatsapp-canal-entrada/spec.md)). A fonte de verdade é
+[`mcp/tools.mjs`](../mcp/tools.mjs).
 As operações destrutivas (`excluir_cliente`, `atualizar_cliente`, `mover_etapa`) trazem
 `destructiveHint`, para o cliente de IA pedir confirmação quando apropriado.
+
+### Conversas — o que o agente pode e o que não pode
+
+O agente vê a mesma fila que a interface e pode transformar uma conversa em lead. O que ele
+**não** faz é criar lead sozinho a partir do recebimento: o handoff é sempre uma chamada
+explícita, humana ou do agente, e `listar_conversas` devolve `cliente_sugerido` como
+**sugestão** — nunca como vínculo já aplicado.
+
+Todo lead criado por `criar_lead_de_conversa` nasce com `created_by = 'ia'`, derivado da chave
+de API usada. É por isso que a proporção humano × IA do dashboard continua confiável.
 
 ### `metricas` — o que devolve
 
