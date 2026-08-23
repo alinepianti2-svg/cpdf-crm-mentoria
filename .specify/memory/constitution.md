@@ -1,146 +1,301 @@
 <!--
 Sync Impact Report
 ==================
-Version change: (template / unratified) → 1.0.0
-Bump rationale: First concrete ratification of the constitution from placeholder
-template. MAJOR baseline established (1.0.0).
+Version change: 1.0.0 → 2.0.0
+Bump rationale: MAJOR. Os princípios foram renumerados e redefinidos — segurança e
+privacidade passam de II para I por decisão explícita ("segurança de dados em primeiro
+lugar"), simplicidade desce de I para VI, e um princípio novo de reuso entra como IV. A
+seção técnica deixa de descrever uma única stack e passa a governar duas camadas (vigente
+e de destino) com regra de transição obrigatória. Um plano aprovado sob a v1.0.0 não é
+automaticamente conforme à v2.0.0 — daí a incompatibilidade que exige MAJOR.
 
 Modified principles:
-  - [PRINCIPLE_1_NAME] → I. Simplicidade Sob Medida (MVP-First)
-  - [PRINCIPLE_2_NAME] → II. Segurança e Privacidade por Padrão (LGPD-First)
-  - [PRINCIPLE_3_NAME] → III. Interface Dupla — Pessoas e IA (API-First)
-  - [PRINCIPLE_4_NAME] → IV. Auditoria Confiável e Autenticada
-  - [PRINCIPLE_5_NAME] → V. Documentação como Contrato Vivo
+  - I. Simplicidade Sob Medida (MVP-First) → VI. Simplicidade Sob Medida (MVP-First)
+  - II. Segurança e Privacidade por Padrão (LGPD-First) → I. Segurança e Privacidade por
+    Padrão (LGPD-First) — NÃO NEGOCIÁVEL; ampliado com validação de entrada, escape de
+    saída, CSP sem 'unsafe-inline' e anonimização efetiva do titular
+  - III. Interface Dupla — Pessoas e IA (API-First) → III. Um Domínio, Duas Portas
+    (Pessoas e IA); ampliado com paridade testada e confirmação humana em ação irreversível
+  - IV. Auditoria Confiável e Autenticada → II. Autoria e Auditoria Derivadas da Credencial;
+    ampliado com histórico de etapas e log de chamadas de ferramenta de agente
+  - V. Documentação como Contrato Vivo → V. Documentação como Contrato Vivo (intenção
+    preservada; ampliado com o teste de paridade rota ↔ contrato)
 
 Added sections:
-  - Restrições Técnicas & Stack (SECTION_2)
-  - Fluxo de Desenvolvimento & Portões de Qualidade (SECTION_3)
-  - Governança preenchida
+  - IV. Reuso Antes de Reescrita (princípio novo)
+  - Restrições Técnicas & Stack → "Stack de destino" e "Regra de transição"
+  - Fluxo de Desenvolvimento & Portões de Qualidade → Definition of Done da stack de destino
 
 Removed sections: none
 
 Templates requiring updates:
-  - ✅ .specify/templates/plan-template.md — "Constitution Check" + Complexity
-    Tracking já referenciam a constituição de forma genérica; alinhado, sem mudança.
-  - ✅ .specify/templates/spec-template.md — sem seções obrigatórias novas/removidas
-    pela constituição; alinhado, sem mudança.
-  - ✅ .specify/templates/tasks-template.md — categorias (security hardening, docs)
-    já cobrem os princípios; alinhado, sem mudança.
-  - ✅ .specify/templates/commands/*.md — diretório inexistente; não aplicável.
+  - ✅ .specify/templates/plan-template.md — "Constitution Check" e Complexity Tracking
+    referenciam a constituição de forma genérica; alinhado, sem mudança.
+  - ✅ .specify/templates/spec-template.md — nenhuma seção obrigatória criada ou removida.
+  - ✅ .specify/templates/tasks-template.md — categorias existentes cobrem os princípios.
+  - ✅ .specify/templates/checklist-template.md — alinhado, sem mudança.
   - ✅ CLAUDE.md — aponta para o plano corrente como guia de runtime; alinhado.
 
-Follow-up TODOs: none (RATIFICATION_DATE definida como a data desta ratificação).
+Follow-up TODOs:
+  - TODO(DATA_ALVO_MIGRACAO): a data-alvo da migração para a stack de destino não está
+    registrada nos documentos consultados. Deve ser fixada no plano da feature de migração,
+    não nesta constituição.
 -->
 
 # Mini CRM — Consultoria & IA Generativa Constitution
 
 ## Core Principles
 
-### I. Simplicidade Sob Medida (MVP-First)
+### I. Segurança e Privacidade por Padrão (LGPD-First) — NÃO NEGOCIÁVEL
 
-Toda funcionalidade DEVE começar pelo menor incremento que já resolve uma dor real do
-usuário; adições "porque um dia pode ser útil" são proibidas (YAGNI). O frontend DEVE
-permanecer em HTML/CSS/JS puro servido de `public/`, sem framework nem etapa de build,
-enquanto isso atender ao escopo. A persistência DEVE usar um único arquivo SQLite
-(`better-sqlite3`); migrar para um banco cliente-servidor exige justificativa registrada na
-seção Complexity Tracking do plano. Cada dependência nova DEVE resolver um problema concreto
-que código próprio simples não resolveria bem.
+Segurança de dados precede qualquer outro critério: prazo, elegância ou conveniência de
+tela. Nenhuma decisão de produto revoga uma regra desta seção.
 
-**Rationale:** o produto é uma ferramenta pessoal "sob medida" para um consultor que trabalha
-sozinho; complexidade desnecessária custa manutenção e dilui o valor que justifica o projeto.
+- **Nenhuma rota de dados anônima.** Ausência de credencial válida → `401`. As únicas
+  exceções admitidas são rotas que não expõem dado de negócio: verificação de saúde,
+  documentação da API, o próprio contrato e o login — este com limite agressivo de
+  tentativas.
+- **Entrada é rejeitada, nunca corrigida em silêncio.** Enum fora da lista, e-mail
+  malformado ou data fora de `YYYY-MM-DD` retornam `400` com mensagem clara, **em todos os
+  caminhos de escrita**. Coerção silenciosa é proibida: ela transforma erro de integração
+  em dado errado.
+- **Saída é escapada antes do DOM.** Todo dado dinâmico passa por uma função única de
+  escape antes de qualquer `innerHTML`. A CSP mantém `script-src 'self'` **sem
+  `'unsafe-inline'`**, o que exige eventos por delegação e proíbe handler inline em
+  atributo. São duas camadas independentes, e nenhuma delas dispensa a outra.
+- **Consulta parametrizada em 100% dos acessos ao banco**, whitelist explícita de campos em
+  toda escrita (sem mass assignment), limite de tamanho de payload e limite de requisições
+  por credencial.
+- **Credenciais.** Senha com hash bcrypt de custo ≥ 12 e mínimo de 8 caracteres; chaves e
+  tokens guardados apenas como hash e comparados em tempo constante; nenhuma credencial em
+  `localStorage` ou `sessionStorage`; sessão em cookie `httpOnly`, `SameSite=Lax` e `Secure`
+  em produção; HTTPS obrigatório com HSTS ativo.
+- **Segredos** vivem apenas em variáveis de ambiente fora do versionamento e fora da imagem
+  do container. Nenhum dado pessoal e nenhum segredo aparece em log.
+- **Direitos do titular** — exportar e excluir todos os dados de um cliente — DEVEM
+  permanecer disponíveis por API e por ferramenta de agente. Onde houver exclusão lógica,
+  ela é recurso operacional: o pedido do titular exige anonimização efetiva dos dados
+  pessoais, não apenas marcação de exclusão.
+- **Entrada vinda de agente de IA é entrada não confiável**, tratada com o mesmo rigor de um
+  formulário público.
 
-### II. Segurança e Privacidade por Padrão (LGPD-First)
+**Rationale:** o sistema guarda dados pessoais e sigilo comercial de terceiros, incluindo
+clientes do setor público. Um agente de IA escreve nessa base, então o conteúdo do banco não
+é mais confiável por origem — o que torna validação de entrada e escape de saída defesas de
+primeira linha, não polimento.
 
-TODOS os endpoints `/api`, inclusive leitura e export, DEVEM exigir autenticação — sem
-exceção. NÃO DEVE existir modo "sem credencial = liberado": ausência de credencial válida →
-`401`. Senhas DEVEM ser guardadas com hash forte (`bcrypt`); chaves e tokens DEVEM ser
-guardados apenas como hash e comparados em tempo constante (`crypto.timingSafeEqual`). Todo
-acesso ao banco DEVE usar prepared statements; escritas DEVEM aplicar whitelist de campos
-(sem mass assignment), validar enums e limitar tamanho de payload. Os direitos do titular —
-exportar e excluir todos os dados de um cliente — DEVEM permanecer disponíveis. Em produção,
-HTTPS é obrigatório, com cookies `Secure` + HSTS, `helmet` (CSP) e rate limiting ativos.
+### II. Autoria e Auditoria Derivadas da Credencial
 
-**Rationale:** o sistema guarda dados pessoais sujeitos à LGPD (contato, conversas, valores);
-segurança não é recurso opcional, é pré-requisito para tocar em dados reais.
+A identidade do autor de cada escrita DEVE ser derivada do tipo de credencial efetivamente
+autenticada — sessão → `humano`, credencial de máquina → `ia` — e NUNCA de um header ou
+campo do corpo controlado pelo cliente. Nenhum `inputSchema` de ferramenta de agente aceita
+campo de autoria.
 
-### III. Interface Dupla — Pessoas e IA (API-First)
+- Cada registro grava quem criou e quando; toda mudança de etapa ou resultado gera linha de
+  histórico com etapa anterior, nova, autor e momento.
+- A trilha de auditoria é **somente leitura** pela aplicação: não existe endpoint que a edite
+  ou apague. Ela sobrevive à exclusão do titular e, por isso, registra o **campo** alterado,
+  nunca o dado pessoal antigo.
+- Credenciais de máquina são emitidas por integração, revogáveis individualmente e registram
+  o último uso.
+- Toda chamada de ferramenta por agente é registrada com a ferramenta usada, o cliente que
+  chamou, o resultado, o tempo de execução e quem confirmou quando houve confirmação — os
+  argumentos entram como hash, nunca em valor cru.
 
-Toda capacidade de negócio DEVE ser exposta via API REST autenticada, para que automações e
-agentes de IA operem o CRM sem depender da UI. Pessoas e máquinas DEVEM usar planos de
-credencial distintos: sessão em cookie `httpOnly` + token CSRF para a interface; API keys
-`Authorization: Bearer`, uma por integração e revogáveis individualmente, para automações.
-Credenciais de máquina NÃO DEVEM aparecer no navegador, e credenciais de usuário NÃO DEVEM
-ser reutilizadas por automações.
+**Rationale:** uma trilha que o chamador pode falsificar não tem valor nenhum. O sistema
+precisa responder, meses depois, a uma pergunta específica: quem fez isso, o agente ou uma
+pessoa — e quem autorizou.
 
-**Rationale:** o dono trabalha sozinho mas quer integrar IA desde o MVP — a UI é para a
-pessoa, a API é para a IA; tratar os dois planos como cidadãos de primeira classe evita
-remendos posteriores e vazamento de credenciais.
+### III. Um Domínio, Duas Portas (Pessoas e IA)
 
-### IV. Auditoria Confiável e Autenticada
+Toda capacidade de negócio DEVE existir em uma única camada de domínio, compartilhada pelas
+duas portas de entrada: a interface, para pessoas, e a API e o conector de agente, para
+máquinas. As rotas traduzem HTTP; as ferramentas traduzem o protocolo do agente. **Nenhuma
+regra de negócio existe fora da camada de domínio.**
 
-A identidade do autor de cada escrita (`created_by`, `gerado_por_ia`) DEVE ser derivada do
-tipo de credencial autenticada — sessão → `humano`, API key → `ia` — e NUNCA de um header ou
-campo do corpo controlado pelo cliente. Cada registro DEVE gravar quem o criou e quando. As
-chaves de API DEVEM ser revogáveis individualmente e registrar o último uso.
+- Comportamento divergente entre as duas portas diante da mesma entrada é **bug**, e a
+  paridade é verificada por teste automatizado, não por inspeção.
+- Os planos de credencial são distintos e não se misturam: sessão em cookie mais token CSRF
+  para pessoas; credencial por integração para máquinas. Credencial de máquina não aparece
+  no navegador; credencial de pessoa não é reaproveitada por automação.
+- Administração de contas humanas não é exposta a máquinas — máquinas operam o CRM, não
+  administram quem tem acesso a ele.
+- Ação destrutiva ou irreversível exige confirmação humana explícita, sinalizada na própria
+  ferramenta. O agente propõe; a pessoa aprova.
+- A resolução de credencial fica isolada atrás de um único ponto, para que o esquema de
+  autorização possa evoluir sem invalidar integrações já emitidas.
 
-**Rationale:** uma trilha de auditoria que o cliente pode falsificar não tem valor; a
-confiança vem da credencial efetivamente verificada, não da boa-fé de quem chama a API.
+**Rationale:** a IA opera o CRM com as mesmas capacidades de uma pessoa. Duas implementações
+do mesmo comportamento divergem sempre — e a divergência aparece primeiro como dado
+inconsistente, não como erro na tela.
+
+### IV. Reuso Antes de Reescrita
+
+Antes de criar componente, função, rota ou ferramenta, DEVE-SE procurar o que já existe e
+estendê-lo. Criar um segundo caminho para um comportamento já implementado é decisão que
+exige justificativa registrada na Complexity Tracking do plano.
+
+- **Interface:** componentes e tokens do Design System são a fonte única de cor, raio,
+  sombra, espaçamento e tipografia. Valor cru dentro de regra de componente é revisão
+  reprovada. Nenhum recurso externo — sem CDN de script, sem framework de CSS, sem
+  biblioteca de gráficos —, porque isso é o que mantém `script-src` em `'self'`.
+- **Contrato de API:** estruturas repetidas vivem em `components/` (schemas, parâmetros e
+  respostas reutilizáveis); estrutura duplicada inline no contrato é reprovada.
+- **Domínio:** uma implementação por comportamento, consumida por todas as portas.
+- **Padrões transversais:** adaptador por provedor externo, procedimento de migração e
+  contrato de eventos entre módulos são reaproveitados como estão — cada nova integração
+  implementa a interface existente em vez de inventar a sua.
+- **Estado desenhado:** vazio, carregando, erro e sucesso já têm forma definida; toda tela
+  nova reusa esses estados antes de ser considerada pronta.
+
+**Rationale:** o produto é mantido por uma pessoa com apoio de agentes, e agentes duplicam
+com facilidade. Reuso não é economia de digitação: é o que mantém uma correção de segurança
+valendo em todos os lugares onde o comportamento aparece.
 
 ### V. Documentação como Contrato Vivo
 
-A API DEVE ter um contrato OpenAPI (`openapi.yaml`) mantido em sincronia com o comportamento
-real e servido para consulta (Swagger UI em `/api-docs`). Qualquer mudança de comportamento
-de endpoint, de schema ou de regra de validação DEVE, no mesmo conjunto de alterações,
-atualizar o `openapi.yaml` e os documentos afetados (`README.md`, dicionário de dados e, quando
-aplicável, PRD e avaliação de segurança).
+A API DEVE ter contrato versionado no repositório, cobrindo 100% das rotas de negócio,
+validado na inicialização — o servidor não sobe com contrato inválido — e servido para
+consulta a partir do próprio aplicativo, com o pacote hospedado localmente.
 
-**Rationale:** a IA e integrações de terceiros consomem o contrato documentado; documentação
-divergente do código produz integrações quebradas e mina a confiança na ferramenta.
+- Um teste automatizado garante que toda rota registrada existe no contrato e vice-versa. A
+  lista de exclusão é explícita, versionada, e cada entrada nova traz justificativa no
+  próprio arquivo de teste.
+- Qualquer mudança de comportamento de endpoint, de schema ou de regra de validação
+  atualiza, **no mesmo conjunto de alterações**, o contrato e os documentos afetados.
+- Documentação divergente do código é **defeito**, não pendência.
+
+**Rationale:** agentes e integrações de terceiros consomem o contrato documentado, não o
+código. Contrato desatualizado produz integração quebrada em silêncio — e com repositórios
+escritos por agentes, é onde a divergência começa.
+
+### VI. Simplicidade Sob Medida (MVP-First)
+
+Toda funcionalidade DEVE começar pelo menor incremento que resolve uma dor real; adições
+"porque um dia pode ser útil" são proibidas.
+
+- **Nada entra no produto que não esteja no PRD.** Necessidade que aparecer durante a
+  construção vira linha no roadmap, não puxadinho no código.
+- Um processo, um deploy, um banco, enquanto isso atender ao escopo.
+- Cada dependência nova DEVE resolver um problema concreto que código próprio simples não
+  resolveria bem, e entra com justificativa escrita.
+- Substituir qualquer item da stack vigente DEVE ser registrado na Complexity Tracking do
+  plano, com a alternativa simples e o motivo da rejeição.
+
+**Rationale:** a ferramenta é operada por uma pessoa só. Complexidade desnecessária custa
+manutenção que ninguém tem folga para pagar.
 
 ## Restrições Técnicas & Stack
 
-- **Runtime:** Node.js + Express (CommonJS, `type: commonjs`); ponto de entrada `server.js`.
-- **Persistência:** SQLite via `better-sqlite3` com `journal_mode = WAL` e `foreign_keys = ON`;
-  o arquivo `crm.db` vive em `DATA_DIR` (volume em Docker; raiz do projeto em dev).
-- **Autenticação e segurança:** `bcryptjs`, `cookie-parser` e `crypto` nativo; `helmet` (CSP) e
-  `express-rate-limit` (limite geral + limite estrito no login) são obrigatórios.
-- **Frontend:** HTML/CSS/JS puro em `public/`, sem framework e sem build.
-- **Configuração por ambiente:** segredos vivem apenas em `.env` (nunca versionado). Variáveis
-  reconhecidas: `ADMIN_EMAIL`, `ADMIN_SENHA`, `PORT`, `NODE_ENV`, `DATA_DIR`.
-- **Deploy:** container Docker atrás do Traefik (rede `web`), com TLS/HTTPS terminado no proxy e
-  `NODE_ENV=production` ativando cookies `Secure` + HSTS.
-- Substituir qualquer item desta stack DEVE ser registrado na Complexity Tracking do plano da
-  feature, com a alternativa simples e o motivo da rejeição.
+O produto vive em duas camadas: a **stack vigente**, que governa o código de hoje, e a
+**stack de destino**, definida pelo contrato comum do programa, para onde a migração aponta.
+As duas valem ao mesmo tempo — a vigente como lei do código existente, a de destino como
+alvo obrigatório de toda reescrita.
+
+### Stack vigente — CRM v2 (PRD de Reconstrução)
+
+- **Runtime e HTTP:** Node.js 20 LTS + Express 4, com ponto de entrada único.
+- **Persistência:** SQLite via `better-sqlite3`, modo WAL e chaves estrangeiras ativas; o
+  arquivo de banco vive em diretório configurável apontado para volume persistente.
+- **Autenticação e segurança:** `bcryptjs` e `crypto` nativo; `helmet` com CSP,
+  `express-rate-limit` em três níveis (API, login e endpoint de agente) e `cookie-parser`.
+- **Conector de agente:** `@modelcontextprotocol/sdk` sobre Streamable HTTP, no mesmo
+  processo, exigindo credencial Bearer válida.
+- **Contrato e documentação:** OpenAPI 3.1 versionado, validado no boot, com interface
+  interativa servida por pacote local.
+- **Validação:** `zod` para schemas de ferramentas e de entrada.
+- **Front-end:** HTML, CSS e JavaScript puros, sem framework e sem etapa de build; gráficos
+  em SVG gerado no próprio front.
+- **Testes:** `node:test` e `supertest`.
+- **Deploy:** imagem Docker multi-estágio executando como usuário não-root, atrás de proxy
+  reverso com TLS terminado na borda.
+
+### Stack de destino — contrato comum do programa AS/IA Avançado
+
+- **Banco:** Supabase (Postgres 15+) com RLS ativa em **todas** as tabelas de negócio; toda
+  tabela carrega `org_id` obrigatório e a política padrão restringe pelo `org_id` do token.
+- **Autenticação:** Supabase Auth como fonte do `org_id`; a chave de serviço existe apenas
+  no backend e nunca chega ao cliente.
+- **API:** FastAPI (Python 3.11+) com Pydantic v2, tendo o OpenAPI gerado do código como
+  contrato do agente.
+- **Acesso a dados:** SQLAlchemy 2.0 com migrações versionadas em Alembic, reversíveis.
+- **Front-end:** Vite + React consumindo a API.
+- **Conector de agente:** um servidor MCP por aplicação, Streamable HTTP com OAuth 2.1 —
+  PKCE obrigatório, indicação de recurso no token e recusa de token que não tenha sido
+  emitido para aquele servidor. Token repassado de outro serviço é rejeitado.
+- **Integração entre módulos:** tabela de eventos de domínio como contrato único.
+- **Operação:** jobs agendados no servidor, deploy em VPS com Docker Compose e TLS, log
+  estruturado em JSON e rota de saúde.
+- **Dados e tempo:** fuso canônico America/Sao_Paulo com persistência em UTC; dinheiro em
+  decimal de precisão fixa, nunca ponto flutuante; todo registro com criação, atualização e
+  autor.
+- **Escrita idempotente:** toda operação de escrita aceita chave de idempotência; repetição
+  devolve o mesmo resultado sem duplicar registro.
+- **Limites de agente:** teto de requisições e de escritas por credencial, tempo máximo de
+  execução por ferramenta, tamanho máximo de resposta e número máximo de ferramentas por
+  servidor — com o escopo de dados sempre limitado pelo `org_id` do token.
+
+### Regra de transição
+
+- Enquanto a migração não acontecer, **a stack vigente é a lei**: código novo escrito nela
+  não pode ser reprovado por não usar tecnologia de destino.
+- A migração de dados segue o procedimento do contrato comum, nesta ordem: inventário de
+  tabelas e volumes; mapa de tipos; schema novo criado por migração versionada, nunca por
+  cópia direta; carga em área de staging; **reconciliação** com contagem por tabela,
+  somatório de valores e amostras comparadas uma a uma; e só então promoção a produção,
+  congelando a base anterior como backup datado. Nada é apagado.
+- Toda feature planejada antes da migração DEVE declarar no plano como atenderá, depois
+  dela, às regras já conhecidas: isolamento por organização, autoria derivada da credencial,
+  escrita idempotente e auditoria de agente. Decisão que inviabilize qualquer uma dessas é
+  violação constitucional, não dívida técnica.
+- Adotar antecipadamente um item da stack de destino é permitido e não exige justificativa;
+  abandonar um item dela exige emenda a esta constituição.
 
 ## Fluxo de Desenvolvimento & Portões de Qualidade
 
 - O desenvolvimento segue o fluxo Spec Kit: **constitution → specify → plan → tasks →
-  implement**; cada feature nasce de uma especificação antes do código.
+  implement**. Cada feature nasce de uma especificação antes do código.
 - O **Constitution Check** do plano DEVE passar antes da Phase 0 e ser reverificado após o
   design; violações vão para a Complexity Tracking com justificativa explícita.
-- Antes de tocar em dados reais de clientes, uma revisão de segurança DEVE confirmar a aderência
-  aos Princípios II e IV (autenticação total, auditoria derivada da credencial).
-- Toda escrita DEVE validar a entrada (campos obrigatórios, enums, tamanho de payload) e
-  responder com códigos HTTP e mensagens de erro consistentes (`{ "erro": "..." }`).
-- Mudanças DEVEM ser verificadas — rodando o app e/ou exercitando os endpoints — antes de serem
-  marcadas como concluídas; os commits seguem os hooks de git do Spec Kit.
+- **Portão de segurança:** antes de tocar em dados reais de clientes, uma revisão DEVE
+  confirmar a aderência aos Princípios I e II e terminar sem achado alto ou crítico.
+- **Testes obrigatórios:** camada de domínio, autenticação e autorização, paridade entre a
+  API e o conector de agente, e paridade entre rotas e contrato. A suíte verde é condição
+  para considerar qualquer tarefa concluída.
+- **Interface:** todo fluxo navegável por teclado, contraste mínimo AA, rótulo acessível em
+  controle sem texto, e layout sem rolagem horizontal de 360 px a 1920 px. Toda ação tem
+  retorno visual e toda ação destrutiva pede confirmação.
+- **Operação:** rota de saúde consumida pelo orquestrador do container, log estruturado sem
+  dado pessoal, e backup cuja **restauração foi ensaiada em ambiente limpo** — backup não
+  testado não conta como backup.
+- **Definition of Done na stack de destino:** migrações aplicadas e reversíveis com reversão
+  testada; RLS ativa e verificada com duas organizações distintas; endpoints no contrato com
+  exemplos de payload; conector de agente publicado, autenticado e conectável de fora;
+  deploy com HTTPS válido e saúde verde; job agendado rodando com a máquina de
+  desenvolvimento desligada; e documento de operação descrevendo como subir, derrubar e
+  restaurar.
+- Cada fase termina com commit próprio, mensagem descritiva e documentação atualizada no
+  mesmo conjunto de alterações.
 
 ## Governance
 
-Esta constituição supersede outras práticas; em caso de conflito entre uma decisão pontual e um
-princípio aqui descrito, o princípio prevalece. Emendas exigem: registro neste arquivo,
-justificativa, incremento de versão e propagação às artefatos dependentes (templates de
-plan/spec/tasks e documentos afetados).
+Esta constituição supersede outras práticas. Em conflito entre uma decisão pontual e um
+princípio aqui descrito, o princípio prevalece. Em conflito entre princípios, o Princípio I
+prevalece — segurança de dados não é negociada contra prazo, escopo ou estética.
+
+Emendas exigem: registro neste arquivo, justificativa explícita, incremento de versão e
+propagação aos artefatos dependentes (templates de plan, spec, tasks e checklist, e
+documentos afetados).
 
 Versionamento segue semântica explícita:
 
 - **MAJOR:** remoção ou redefinição incompatível de um princípio ou de regra de governança.
-- **MINOR:** novo princípio/seção, ou expansão material de orientação existente.
+- **MINOR:** novo princípio ou seção, ou expansão material de orientação existente.
 - **PATCH:** clarificações, ajustes de redação e correções não semânticas.
 
-Conformidade: todo plano e toda revisão de mudança DEVEM verificar a aderência aos princípios;
-complexidade fora do padrão DEVE ser justificada na Complexity Tracking. Para orientação de
-runtime durante o desenvolvimento, os agentes consultam `CLAUDE.md` e o plano corrente da
-feature.
+Conformidade: todo plano e toda revisão de mudança DEVEM verificar a aderência aos
+princípios; complexidade fora do padrão DEVE ser justificada na Complexity Tracking. Para
+orientação de runtime durante o desenvolvimento, os agentes consultam `CLAUDE.md` e o plano
+corrente da feature.
 
-**Version**: 1.0.0 | **Ratified**: 2026-06-06 | **Last Amended**: 2026-06-06
+**Version**: 2.0.0 | **Ratified**: 2026-06-06 | **Last Amended**: 2026-08-23
