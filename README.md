@@ -32,11 +32,15 @@ esquecer um follow-up. Pensado para uso individual + integração com agentes de
 ## Telas
 
 - **Hoje** — o que está atrasado e o que fazer hoje (suas próximas ações).
+- **Conversas** — o que chegou pelo WhatsApp esperando decisão: virar lead, vincular a um
+  cliente que já existe, ou arquivar.
 - **Dashboard** — os números do negócio, em quatro camadas (veja abaixo).
 - **Funil** — quadro Kanban; arraste os cartões entre as 4 etapas.
 - **Clientes** — lista com busca; clique para abrir a ficha completa.
 - **Usuários** (menu do usuário, só admin) — cadastre e gerencie quem acessa o CRM.
 - **Integrações** (menu do usuário, só admin) — crie/revogue chaves de API para a IA.
+- **Canal WhatsApp** (menu do usuário, só admin) — estado da conexão e o endereço de webhook
+  a cadastrar no provedor.
 - **Trocar minha senha** (menu do usuário, todos) — autoatendimento de senha.
 
 ## Dashboard
@@ -79,6 +83,59 @@ nunca quantos **passaram** por elas. Precisaria de uma tabela de histórico.
 
 A **origem** é texto livre: `indicação` e `Indicação` viram duas barras diferentes. Se o gráfico
 começar a se fragmentar, vale transformar o campo numa lista fechada com opção "outra".
+
+## Canal de entrada: WhatsApp
+
+O lead chega pelo WhatsApp, a conversa acontece lá, e o CRM só ficava sabendo se alguém
+digitasse tudo de novo. Agora as mensagens entram sozinhas — mas **nada vira lead sozinho**.
+
+**Como funciona.** O provedor chama o webhook do CRM a cada mensagem; ela é agrupada por
+número em uma **conversa** e aparece na tela **Conversas**. Ali você decide:
+
+| Ação | O que acontece |
+|---|---|
+| **Virar lead** | Abre a ficha pré-preenchida (nome do perfil, telefone, `origem = whatsapp`). Ao salvar, o histórico da conversa entra como interações |
+| **Vincular** | Associa a um cliente que já existe; o histórico vai para a ficha dele |
+| **Arquivar** | Sai da fila sem virar lead. Se chegar mensagem nova, volta sozinha — o assunto foi retomado |
+
+Quando o telefone da conversa já é de alguém cadastrado, o CRM **sugere** o vínculo antes de
+você criar uma duplicata. Sugere: quem confirma é você. Criação automática de lead a partir de
+conversa aleatória polui a base a ponto de a ferramenta perder utilidade em uma semana.
+
+O histórico importado guarda **quando** cada mensagem aconteceu, não a data do handoff —
+importar uma conversa de três semanas atrás não pode parecer que tudo foi hoje.
+
+### Independência de fornecedor
+
+Nenhum código de negócio conhece o fornecedor. Cada provedor é um adaptador em
+[`whatsapp/`](whatsapp/) que implementa o mesmo contrato e converte o payload dele para um
+formato interno único. Trocar de fornecedor é trocar um arquivo dessa pasta.
+
+> **Risco assumido por escrito:** Evolution API e Z-API operam por conexão **não oficial** ao
+> WhatsApp — o número pode ser bloqueado pela Meta. O adaptador existe exatamente para que a
+> troca de provedor, inclusive para a API oficial da Meta, não vire uma reescrita.
+
+### Configuração
+
+As credenciais do provedor vivem **apenas no `.env`** (nunca no banco, nunca na interface):
+
+```
+WHATSAPP_PROVEDOR=evolution
+WHATSAPP_BASE_URL=https://sua-evolution-api.com
+WHATSAPP_INSTANCIA=nome-da-instancia
+WHATSAPP_TOKEN=token-da-instancia
+WHATSAPP_WEBHOOK_SECRET=um-segredo-longo-e-aleatorio
+```
+
+No painel do provedor, cadastre o endereço que aparece na tela **Canal WhatsApp**
+(`/api/webhooks/whatsapp/evolution`) enviando o header `x-webhook-token` com o mesmo segredo.
+
+**Sem `WHATSAPP_WEBHOOK_SECRET` o canal fica fechado** e recusa tudo com `401`. É a falha
+segura: webhook é uma porta aberta na internet, e sem verificação qualquer um injeta conversa
+falsa na sua base. A Evolution API **não assina** as chamadas (não há HMAC), então a posse do
+segredo é o que autentica — comparada em tempo constante, como as chaves de API.
+
+Mensagens de **grupo** e de listas de transmissão são descartadas: o CRM é atendimento 1:1.
 
 ## Autenticação (dois planos)
 
@@ -130,6 +187,12 @@ Todos os endpoints exigem autenticação. Para automações, use uma chave de AP
 | GET/POST | `/api/clientes/:id/interacoes` | Lista / adiciona anotação |
 | GET | `/api/hoje` | Ações de hoje, atrasadas e futuras |
 | GET | `/api/dashboard` | Métricas consolidadas (KPIs, séries mensais, composição) |
+| GET | `/api/conversas` | Fila de conversas (`?estado=aberta\|vinculada\|arquivada`) |
+| GET | `/api/conversas/:id` | Conversa + histórico de mensagens |
+| POST | `/api/conversas/:id/handoff` | Cria lead a partir da conversa |
+| POST | `/api/conversas/:id/vincular` | Vincula a cliente existente (`{ "cliente_id": 1 }`) |
+| POST | `/api/conversas/:id/arquivar` | Arquiva / `desarquivar` devolve à fila |
+| GET | `/api/canal/whatsapp` | Estado do canal (nunca devolve segredo) — admin |
 
 Exemplo (a IA criando um lead que chegou pelo WhatsApp):
 ```powershell
@@ -172,9 +235,11 @@ autenticado**: a mesma **chave de API** (header `Authorization: Bearer`) emitida
 **Integrações** — sem credencial válida, `401`. As ações de escrita ficam marcadas como
 **geradas por IA** (derivado da credencial).
 
-São **11 ferramentas** com paridade total à API: `listar_clientes`, `obter_cliente`, `acoes_hoje`,
+São **15 ferramentas** com paridade total à API: `listar_clientes`, `obter_cliente`, `acoes_hoje`,
 `listar_interacoes`, `metricas`, `criar_cliente`, `atualizar_cliente`, `mover_etapa`,
-`registrar_interacao`, `exportar_cliente`, `excluir_cliente`. Detalhes em [docs/MCP.md](docs/MCP.md).
+`registrar_interacao`, `exportar_cliente`, `excluir_cliente` — e, no canal de entrada,
+`listar_conversas`, `obter_conversa`, `criar_lead_de_conversa`, `vincular_conversa`.
+Detalhes em [docs/MCP.md](docs/MCP.md).
 
 `metricas` devolve o mesmo payload de `GET /api/dashboard`, para o agente responder sobre
 desempenho e previsão sem listar todos os clientes e agregar por conta própria. Gestão de

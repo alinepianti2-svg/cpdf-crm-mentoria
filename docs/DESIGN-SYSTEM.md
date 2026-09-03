@@ -1,7 +1,10 @@
-# Design System — Mini CRM
+# Design System — CRM Pianti Soluções
 
-> **Nome do sistema:** *Mentoria Agentes* — ink + cream + terracotta
-> **Versão:** 2.0 · 16/08/2026
+> **Nome do sistema:** *Pianti Soluções* — preto + verde · Plus Jakarta Sans
+> **Versão:** 3.0 · 02/09/2026 — adoção da identidade da Pianti Soluções
+> **Fonte da identidade:** perfil de marca oficial da Pianti Soluções (preto `#0A0A0A` + verde
+> `#22C55E`, tipografia Plus Jakarta Sans, logo do broto). Cores marcadas como *derivadas* **não**
+> vêm da marca: existem por exigência de contraste, e estão justificadas em §2.1.
 > **Implementação de referência:** [`public/styles.css`](../public/styles.css)
 > **PRD:** [`PRD-Reconstrucao-CRM.md`](PRD-Reconstrucao-CRM.md)
 
@@ -9,18 +12,18 @@
 
 ## 1. Princípios
 
-**1. Papel, não painel de controle.** O CRM parece um caderno de trabalho bem impresso: fundo creme,
-tipografia com serifa nos números, textura sutil de grade. Não parece um dashboard corporativo de
-azul e cinza — e essa escolha é deliberada, porque o produto é usado todo dia por uma pessoa só.
+**1. A marca assina, o conteúdo respira.** A faixa preta do topo carrega a assinatura da Pianti —
+logo, nome e o verde vivo. Do topo para baixo o fundo é claro e sóbrio, porque quem usa passa horas
+lendo lista, ficha e formulário. Marca em cima, trabalho embaixo.
 
-**2. Uma cor de ação.** O terracota (`--ac-orange`) marca **apenas** o que exige atenção ou ação:
-botão primário, aba ativa, número de KPI, foco de campo. Se tudo é laranja, nada é.
+**2. Uma cor de ação.** O verde (`--pi-green`) marca **apenas** o que exige atenção ou ação: botão
+primário, aba ativa, número de KPI, foco de campo. Se tudo é verde, nada é.
 
 **3. Hierarquia por peso, não por caixa.** Ao invés de empilhar bordas e painéis, a hierarquia vem do
-tamanho tipográfico, do espaço em volta e da elevação quente. Menos linhas, mais respiro.
+tamanho tipográfico, do espaço em volta e da elevação. Menos linhas, mais respiro.
 
-**4. Serifa carrega o número.** Libre Baskerville em itálico aparece nos valores, contagens e
-destaques — dá peso editorial ao dado sem precisar de negrito berrante.
+**4. Negrito destaca, itálico não.** A ênfase (`<em>`) usa peso 800 em verde, do mesmo jeito que as
+peças da marca destacam a palavra-chave. Não há serifa nem itálico no sistema.
 
 **5. Sem dependência externa.** Nenhum framework de CSS, nenhuma biblioteca de gráficos, nenhum CDN
 de script. Os gráficos são SVG gerado em JavaScript. Isso mantém `script-src` em `'self'` — decisão
@@ -35,7 +38,7 @@ de segurança que o design respeita, não contorna.
 > **única** linha de defesa (ver §6).
 
 **6. Todo estado tem forma.** Vazio, carregando, erro e sucesso são estados desenhados. Uma lista
-vazia mostra frase em itálico serifado, nunca um retângulo em branco.
+vazia mostra uma frase em cinza suave, nunca um retângulo em branco.
 
 ---
 
@@ -46,35 +49,49 @@ deve aparecer em regra de componente** — se falta um token, cria-se o token.
 
 ### 2.1 Cores de marca
 
+**Da marca** — valores oficiais, não se alteram:
+
 | Token | Valor | Uso |
 |---|---|---|
-| `--ac-orange` | `#E26546` | Terracota. Ação, foco, destaque, KPI |
-| `--ac-cream` | `#F4F3EE` | Fundo da aplicação |
-| `--ac-stone` | `#B1ADA1` | Texto de apoio, rótulos secundários |
-| `--ac-graphite` | `#30302E` | Texto secundário |
-| `--ac-ink` | `#1A1918` | Texto principal, superfícies invertidas |
-| `--ac-cream-hover` | `#ECEAE2` | Hover em superfície creme |
+| `--pi-green` | `#22C55E` | Verde da marca. Superfície de ação, destaque, foco |
+| `--pi-black` | `#0A0A0A` | Preto da marca. Texto principal, faixa do topo |
+| `--pi-paper` | `#F5F7F6` | Branco da marca. Fundo da aplicação |
+| `--pi-gray` | `#8A8F98` | Cinza da marca. Rótulo, placeholder, metadado |
+
+**Derivadas** — necessárias para contraste e estado, sempre a partir da marca:
+
+| Token | Valor | Por que existe |
+|---|---|---|
+| `--pi-green-deep` | `#15803D` | O verde da marca sobre fundo claro fica em ~2,5:1 — **reprova** no mínimo de 4,5:1 da WCAG AA para texto. Todo verde **textual** usa esta versão |
+| `--pi-green-hover` | `#16A34A` | Verde um passo mais escuro no hover de superfície |
+| `--pi-slate` | `#3F464D` | Texto secundário: o cinza da marca é claro demais para parágrafo |
+| `--pi-paper-hover` | `#E9EDEB` | Hover em superfície clara |
+
+> **Regra do verde.** Verde é **superfície**, não texto claro sobre claro. Em botão e aba ativa o
+> fundo é `--pi-green` com rótulo em `--pi-black` — exatamente como a marca usa a pílula verde com
+> texto preto. Verde como texto só via `--accent-fg`. Dentro da faixa preta do topo, o verde vivo
+> **pode** ser texto: sobre `#0A0A0A` ele passa de 8:1.
 
 ### 2.2 Cores semânticas
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--bg` | `var(--ac-cream)` | Fundo da página |
+| `--bg` | `var(--pi-paper)` | Fundo da página |
 | `--bg-elev` | `#FFFFFF` | Card, modal, dropdown |
-| `--bg-sunk` | `#ECEAE2` | Trilho de barra, bloco de interação |
-| `--fg` | `var(--ac-ink)` | Texto principal |
-| `--fg-muted` | `var(--ac-graphite)` | Texto secundário |
-| `--fg-soft` | `var(--ac-stone)` | Rótulo, placeholder, metadado |
-| `--border` | `rgba(26,25,24,0.10)` | Borda padrão |
-| `--border-2` | `rgba(26,25,24,0.16)` | Borda de controle e hover |
-| `--accent` | `var(--ac-orange)` | Alias semântico da ação |
+| `--bg-sunk` | `#E9EDEB` | Trilho de barra, bloco de interação |
+| `--fg` | `var(--pi-black)` | Texto principal |
+| `--fg-muted` | `var(--pi-slate)` | Texto secundário |
+| `--fg-soft` | `var(--pi-gray)` | Rótulo, placeholder, metadado |
+| `--border` | `rgba(10,10,10,0.10)` | Borda padrão |
+| `--border-2` | `rgba(10,10,10,0.16)` | Borda de controle e hover |
+| `--accent` | `var(--pi-green)` | Alias semântico da ação |
 
 ### 2.3 Cores de estado
 
 | Token | Valor | Significado |
 |---|---|---|
-| `--success` | `#4F7A5A` | Verde-oliva. Ganho, valor fechado |
-| `--warning` | `#D6A24E` | Âmbar. Aviso, base de dados insuficiente |
+| `--success` | `#15803D` | Verde escuro. Ganho, valor fechado |
+| `--warning` | `#B45309` | Âmbar escuro. Aviso, base de dados insuficiente |
 | `--danger` | `#C0432D` | Vermelho-tijolo. Atrasado, perdido, destrutivo |
 
 **Fundos translúcidos de estado** (usados em tags, avisos e botões de perigo) seguem a fórmula
@@ -85,10 +102,14 @@ fundo de bloco — só como texto, borda ou preenchimento de barra.
 
 | Token | Família | Papel |
 |---|---|---|
-| `--font-sans` | Fira Sans | Interface: botões, abas, rótulos, títulos de bloco |
-| `--font-serif` | Libre Baskerville | Números, valores, ênfase editorial (`<em>`) |
-| `--font-body` | Inter | Corpo de texto, campos de formulário, listas |
-| `--font-mono` | JetBrains Mono | Metadados técnicos, chave de API revelada |
+| `--font-sans` | Plus Jakarta Sans | Interface: botões, abas, rótulos, títulos de bloco |
+| `--font-serif` | Plus Jakarta Sans | Números e valores (o nome do token sobreviveu à troca) |
+| `--font-body` | Plus Jakarta Sans | Corpo de texto, campos de formulário, listas |
+| `--font-mono` | fonte mono do sistema | Metadados técnicos, chave de API revelada |
+
+> Uma família só, com peso e tamanho fazendo a hierarquia — é assim que a marca se apresenta.
+> `--font-serif` não carrega mais serifa alguma; o nome permanece só para não quebrar as regras que
+> já o referenciam, e sai numa próxima limpeza.
 
 **Escala tipográfica**
 
@@ -96,7 +117,7 @@ fundo de bloco — só como texto, borda ou preenchimento de barra.
 |---|---|---|---|---|
 | Display da tela | sans | `clamp(34px, 5vw, 52px)` | 600 | `-0.025em` |
 | Título de modal | sans | 30px | 600 | `-0.02em` |
-| Número de KPI | serif | 46px (34px em métricas de valor) | 700 | — |
+| Número de KPI | sans | 46px (34px em métricas de valor) | 700 | — |
 | Título de bloco | sans | 15px, caixa alta | 600 | `0.04em` |
 | Eyebrow | sans | 13px, caixa alta | 500 | `0.22em` (`--tr-widest`) |
 | Corpo | body | 15–16px | 400 | — |
@@ -104,8 +125,8 @@ fundo de bloco — só como texto, borda ou preenchimento de barra.
 | Metadado | body/mono | 12–13px | 400 | — |
 | Pílula de marca | sans | 11px, caixa alta | 400 | `0.22em` |
 
-**Regra do itálico:** `<em>` dentro de títulos troca para a serifa em itálico e cor terracota. É a
-assinatura visual do produto — "Mini *CRM*", "Seus *números*", "Funil de *vendas*". Use uma vez por
+**Regra da ênfase:** `<em>` dentro de títulos vira peso 800 em verde (`--accent-fg`). É a assinatura
+visual do produto — "Pianti *Soluções*", "Seus *números*", "Funil de *vendas*". Use uma vez por
 título, na palavra que carrega o significado.
 
 ### 2.5 Raios
@@ -120,13 +141,13 @@ título, na palavra que carrega o significado.
 
 ### 2.6 Elevação
 
-Sombras **quentes** — derivadas do tom de tinta, nunca do preto puro:
+Sombras derivadas do preto da marca:
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--shadow-sm` | `0 1px 2px rgba(26,25,24,.06), 0 1px 1px rgba(26,25,24,.04)` | Repouso de card e item |
-| `--shadow-md` | `0 4px 14px rgba(26,25,24,.08), 0 1px 2px rgba(26,25,24,.04)` | Hover de card e botão primário |
-| `--shadow-lg` | `0 18px 48px rgba(26,25,24,.16), 0 3px 8px rgba(26,25,24,.06)` | Modal, dropdown, toast |
+| `--shadow-sm` | `0 1px 2px rgba(10,10,10,.06), 0 1px 1px rgba(10,10,10,.04)` | Repouso de card e item |
+| `--shadow-md` | `0 4px 14px rgba(10,10,10,.08), 0 1px 2px rgba(10,10,10,.04)` | Hover de card e botão primário |
+| `--shadow-lg` | `0 18px 48px rgba(10,10,10,.16), 0 3px 8px rgba(10,10,10,.06)` | Modal, dropdown, toast |
 
 ### 2.7 Movimento
 
@@ -170,26 +191,26 @@ Grade base de **4px**. Valores usados: 4 · 6 · 8 · 10 · 12 · 14 · 16 · 18
 | Variante | Aparência | Uso |
 |---|---|---|
 | Padrão | Fundo branco, borda `--border-2`, texto `--fg` | Ação secundária |
-| `.primario` | Fundo terracota, texto branco | **Uma por tela.** Salvar, entrar, criar |
+| `.primario` | Fundo verde, rótulo preto 700 | **Uma por tela.** Salvar, entrar, criar |
 | `.perigo` | Transparente, texto e borda `--danger` | Excluir, revogar |
 
 Padding `10px 18px`, raio `--r-3`, fonte sans 14px/500. **Hover:** eleva 1px, ganha
-`--shadow-sm` e escurece a borda. **Foco:** anel de 3px em `rgba(226,101,70,0.12)` — nunca
+`--shadow-sm` e escurece a borda. **Foco:** anel de 3px em `rgba(34,197,94,0.12)` — nunca
 `outline: none` sem substituto.
 
 ### 3.2 Aba — `.aba`
 
-Pílula sem borda. Repouso: texto `--fg-muted`. Hover: fundo `--ac-cream-hover`. **Ativa:** fundo
-`--ac-ink` com texto creme — inversão total, não apenas mudança de cor. A aba ativa é o elemento
+Pílula sem borda. Repouso: texto `--fg-muted`. Hover: fundo `--pi-paper-hover`. **Ativa:** fundo
+`--pi-black` com texto claro — inversão total, não apenas mudança de cor. A aba ativa é o elemento
 mais escuro do topo, e isso é intencional: localização antes de decoração.
 
 ### 3.3 Card de estatística — `.stat-card`
 
 ```
 ┌──────────────────────────┐
-│  46px serif terracota    │  ← .stat-num
+│  46px verde peso 700     │  ← .stat-num
 │  RÓTULO EM CAIXA ALTA    │  ← .stat-lbl  (12px, tracking .14em, --fg-soft)
-│  contexto em 12px        │  ← .stat-ctx  (opcional, com .destaque em terracota)
+│  contexto em 12px        │  ← .stat-ctx  (opcional, com .destaque em verde)
 └──────────────────────────┘
 ```
 
@@ -199,30 +220,30 @@ número em `--danger`. Valores monetários usam `.stat-num.medio` (34px) para n�
 ### 3.4 Item de lista — `.item`
 
 Linha com informação à esquerda (nome em sans 600 + subtítulo em `--fg-soft`) e ação à direita
-(máx. 46% de largura, com a data em terracota 600). Hover desliza **3px para a direita** — o
+(máx. 46% de largura, com a data em verde 600). Hover desliza **3px para a direita** — o
 movimento lateral sinaliza "isto abre algo", diferente do card do funil, que sobe.
 
 ### 3.5 Cartão do funil — `.cartao`
 
-Nome, empresa e valor em serifa itálica verde. `cursor: grab`, virando `grabbing` no arraste.
+Nome, empresa e valor em verde peso 700. `cursor: grab`, virando `grabbing` no arraste.
 Arrastando: opacidade 0.35 e rotação de 1.5°. A coluna de destino recebe `.dragover` — borda
-terracota e fundo `rgba(226,101,70,0.06)`.
+verde e fundo `rgba(34,197,94,0.06)`.
 
 ### 3.6 Coluna do funil — `.coluna`
 
 Fundo branco a 50% de opacidade, raio `--r-5`, altura mínima de 220px para nunca colapsar quando
-vazia. Cabeçalho com o nome da etapa em caixa alta e a contagem em serifa itálica terracota.
+vazia. Cabeçalho com o nome da etapa em caixa alta e a contagem em verde peso 700.
 
 ### 3.7 Modal — `.modal`
 
-Fundo `rgba(26,25,24,0.45)` com `backdrop-filter: blur(4px)`. Conteúdo de até 660px, alinhado ao
+Fundo `rgba(10,10,10,0.45)` com `backdrop-filter: blur(4px)`. Conteúdo de até 660px, alinhado ao
 topo com 48px de folga (nunca centralizado verticalmente — fichas longas rolam). Botão de fechar
 no canto superior direito, `×` de 28px. Fecha por clique no fundo e por `Esc`.
 
 ### 3.8 Campo de formulário — `.campo`
 
-Rótulo em caixa alta 12px acima do controle. Controle com fundo `--bg` (creme, não branco — o campo
-"afunda" no card branco), borda `--border-2`, raio `--r-3`. Foco: borda terracota + anel de 3px.
+Rótulo em caixa alta 12px acima do controle. Controle com fundo `--bg` (claro, não branco — o campo
+"afunda" no card branco), borda `--border-2`, raio `--r-3`. Foco: borda verde + anel de 3px.
 `.linha` agrupa dois campos lado a lado, colapsando para um em telas estreitas.
 
 ### 3.9 Tags e chips
@@ -232,8 +253,8 @@ Rótulo em caixa alta 12px acima do controle. Controle com fundo `--bg` (creme, 
 | `.tag.ganho` | Fundo verde a 14%, texto `--success` |
 | `.tag.perdido` | Fundo vermelho a 12%, texto `--danger` |
 | `.chip` | Contorno neutro, texto `--fg-muted` |
-| `.chip.accent` | Contorno e texto terracota |
-| `.badge-ia` | Fundo terracota a 14%, texto terracota, 10px, tracking `0.1em` |
+| `.chip.accent` | Contorno e texto verde |
+| `.badge-ia` | Fundo verde a 14%, texto verde, 10px, tracking `0.1em` |
 
 O `.badge-ia` é o marcador de proveniência: toda interação gerada por agente o carrega. É requisito
 de auditoria expresso em pixels — o usuário nunca precisa adivinhar se um texto foi escrito por uma
@@ -241,23 +262,23 @@ pessoa.
 
 ### 3.10 Toast — `.toast`
 
-Pílula fixa 28px acima da base, centralizada. Fundo `--ac-ink` com texto creme; `.erro` inverte para
+Pílula fixa 28px acima da base, centralizada. Fundo `--pi-black` com texto claro; `.erro` inverte para
 fundo `--danger`. Entra com `rise`, sai após ~3s. É o retorno padrão de **toda** ação bem-sucedida.
 
 ### 3.11 Dropdown do usuário — `.dropdown`
 
 Ancorado à direita do gatilho, 8px abaixo. Largura mínima 190px, `--shadow-lg`. Item em hover ganha
-fundo creme e texto terracota. Fecha por clique fora e por `Esc`.
+fundo creme e texto verde. Fecha por clique fora e por `Esc`.
 
 ### 3.12 Chave revelada — `.key-revelada`
 
-Bloco de aviso terracota a 8% contendo o segredo em fundo tinta com texto creme e fonte mono,
+Bloco de aviso verde a 8% contendo o segredo em fundo tinta com texto claro e fonte mono,
 `user-select: all` para seleção em um clique. Aparece **uma única vez**, com o aviso de que não
 será exibido de novo.
 
 ### 3.13 Estado vazio — `.vazio`
 
-Texto em serifa itálica, cor `--fg-soft`. Frase humana e específica da lista: "Nada atrasado — dia
+Texto em peso normal, cor `--fg-soft`. Frase humana e específica da lista: "Nada atrasado — dia
 limpo." é resposta; "Sem resultados." é silêncio.
 
 ### 3.14 Aviso do dashboard — `.dash-aviso`
@@ -275,13 +296,13 @@ Todos gerados como SVG em JavaScript, sem biblioteca.
 |---|---|---|
 | Barras agrupadas | Ganhos × perdidos por mês | Grade em `--border`, 5 linhas horizontais |
 | Linha | Receita acumulada, novos leads | Traço de 2px na cor da série |
-| Barras horizontais | Funil por valor, origem dos leads | Trilho `--bg-sunk`, preenchimento na cor da série, valor à direita em serifa |
+| Barras horizontais | Funil por valor, origem dos leads | Trilho `--bg-sunk`, preenchimento na cor da série, valor à direita em peso 700 |
 
 **Classes de texto dentro do SVG:** `.svg-rotulo` (11px, `--fg-soft`), `.svg-valor` (11.5px sans 600,
 `--fg-muted`), `.svg-grade` (traço em `--border`).
 
-**Cores de série:** terracota para o principal, `--success` para ganho, `--danger` para perdido,
-`--ac-stone` para referência neutra. Toda série colorida tem legenda (`.legenda`) — cor nunca é o
+**Cores de série:** verde para o principal, `--success` para ganho, `--danger` para perdido,
+`--pi-gray` para referência neutra. Toda série colorida tem legenda (`.legenda`) — cor nunca é o
 único portador da informação.
 
 ---
@@ -332,8 +353,8 @@ function esc(s) {
 
 | Requisito | Como se cumpre |
 |---|---|
-| Contraste | Texto principal `#1A1918` sobre `#F4F3EE` ≈ 15:1. Terracota sobre creme ≈ 3.9:1 — **usar apenas em texto ≥ 18px ou peso ≥ 600**, nunca em corpo de texto |
-| Foco visível | Anel de 3px terracota em todo elemento focável. `outline: none` só com substituto |
+| Contraste | Texto principal `#1A1918` sobre `#F4F3EE` ≈ 15:1. Verde sobre creme ≈ 3.9:1 — **usar apenas em texto ≥ 18px ou peso ≥ 600**, nunca em corpo de texto |
+| Foco visível | Anel de 3px verde em todo elemento focável. `outline: none` só com substituto |
 | Teclado | Todo fluxo navegável por Tab. `Esc` fecha modal e dropdown. Enter envia formulário |
 | Alvo de toque | Mínimo de 40px de altura em controles interativos |
 | Rótulos | Todo campo tem `<label>`. Botão só com ícone tem `aria-label` (ex.: fechar do modal) |
@@ -377,8 +398,8 @@ escritas em português, para pessoas, e não em código técnico.
 5. **Uma ação primária por tela.** Se aparecer a segunda, uma delas é secundária.
 6. **Todo estado desenhado.** Vazio, carregando, erro e sucesso antes de considerar a tela pronta.
 7. **Toda ação destrutiva confirma.** E é vermelha.
-8. **A serifa é para dado.** Não vira texto de corpo nem rótulo de campo.
-9. **Terracota é para ação e atenção.** Não vira cor de fundo de bloco nem de texto longo.
+8. **O peso 700–800 é para dado.** Número e valor ganham peso; texto de corpo e rótulo, não.
+9. **Verde é para ação e atenção.** Não vira cor de fundo de bloco nem de texto longo.
 
 ---
 
@@ -396,7 +417,7 @@ padding: 22px 24px;
 transition: all 0.18s var(--ease);
 
 /* foco padrão */
-border-color: var(--ac-orange);
+border-color: var(--pi-green);
 box-shadow: 0 0 0 3px rgba(226, 101, 70, 0.12);
 
 /* título com ênfase */

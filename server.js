@@ -10,6 +10,8 @@ const yaml = require('js-yaml');
 const db = require('./db');
 const auth = require('./auth');
 const crm = require('./crm-service'); // lógica de domínio compartilhada por REST e MCP
+const conversas = require('./conversas-service'); // canal de entrada (WhatsApp) — mesma camada p/ REST e MCP
+const whatsapp = require('./whatsapp/provider'); // contrato único de provedor; nada aqui conhece o fornecedor
 
 // Spec OpenAPI (carregado do openapi.yaml na raiz do projeto) — só para validar
 // no boot que o arquivo está íntegro; o Scalar consome o YAML direto de /openapi.yaml.
@@ -46,6 +48,50 @@ app.use(helmet({
 }));
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
+
+// =================== WEBHOOK DO CANAL (WhatsApp) ===================
+// Registrado ANTES do limite geral de /api de propósito: quem chama aqui é o provedor,
+// e uma rajada de mensagens não pode consumir a cota da pessoa que está usando a tela.
+// Cota própria, mais generosa, porque o volume normal é de máquina (FR-007).
+const webhookLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 300, message: { erro: 'Muitas requisições.' },
+});
+
+// Este é o único endpoint sem sessão e sem chave de API: o provedor não tem como
+// carregar credencial de pessoa nem de agente. A autenticação dele é um segredo
+// compartilhado, comparado em tempo constante (research.md, R2). Sem ele → 401,
+// sem gravar nada. O segredo pode vir por header (preferido) ou no caminho.
+function receberWebhook(req, res) {
+  if (!whatsapp.webhookAutenticado(req)) {
+    return res.status(401).json({ erro: 'Nao autorizado' });
+  }
+
+  const adaptador = whatsapp.obterAdaptador(req.params.provedor);
+  if (!adaptador) return res.status(404).json({ erro: 'Provedor desconhecido' });
+
+  // Responde JÁ e processa depois: provedor que espera interpreta demora como falha
+  // e reenvia o evento (FR-002). A gravação é idempotente, então reenvio não duplica.
+  res.status(200).json({ ok: true });
+
+  setImmediate(() => {
+    try {
+      const mensagens = adaptador.normalizarWebhook(req.body);
+      for (const msg of mensagens) {
+        try {
+          conversas.registrarRecebida(msg);
+        } catch (e) {
+          console.error('[webhook] falha ao registrar mensagem:', e.message);
+        }
+      }
+    } catch (e) {
+      console.error('[webhook] payload nao reconhecido:', e.message);
+    }
+  });
+}
+
+app.post('/api/webhooks/whatsapp/:provedor', webhookLimiter, receberWebhook);
+// variante com o segredo no caminho, para provedores que não permitem header customizado
+app.post('/api/webhooks/whatsapp/:provedor/:segredo', webhookLimiter, receberWebhook);
 
 // limite geral + limite específico para login (anti brute force) + limite do MCP
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, max: 600 }));
@@ -150,16 +196,16 @@ app.put('/api/clientes/:id/etapa', auth.requireAuth, auth.csrfProtect, (req, res
   res.json(crm.moverEtapa(req.params.id, req.body || {}));
 });
 
-// LGPD: exportar (protegido)
+// LGPD: exportar (protegido) — inclui as conversas vinculadas, que também são dado do titular
 app.get('/api/clientes/:id/export', auth.requireAuth, (req, res) => {
-  const cliente = crm.exportarCliente(req.params.id);
+  const cliente = conversas.exportarClienteCompleto(req.params.id);
   res.setHeader('Content-Disposition', `attachment; filename="cliente-${req.params.id}.json"`);
   res.json(cliente);
 });
 
-// LGPD: excluir
+// LGPD: excluir — leva junto conversas e mensagens do titular
 app.delete('/api/clientes/:id', auth.requireAuth, auth.csrfProtect, (req, res) => {
-  res.json(crm.excluirCliente(req.params.id));
+  res.json(conversas.excluirClienteCompleto(req.params.id));
 });
 
 // =================== INTERACOES ===================
@@ -169,6 +215,57 @@ app.get('/api/clientes/:id/interacoes', auth.requireAuth, (req, res) => {
 
 app.post('/api/clientes/:id/interacoes', auth.requireAuth, auth.csrfProtect, (req, res) => {
   res.status(201).json(crm.registrarInteracao(req.params.id, req.body.texto, autorDe(req)));
+});
+
+// =================== CONVERSAS (canal de entrada) ===================
+// Mesma proteção do resto: leitura exige credencial (sessão ou chave de API), escrita
+// exige CSRF quando vem da interface. Nenhuma rota cria lead sozinha — o handoff é
+// sempre um ato confirmado, e a autoria sai da credencial (autorDe).
+app.get('/api/conversas', auth.requireAuth, (req, res) => {
+  res.json(conversas.listarConversas({ estado: req.query.estado }));
+});
+
+app.get('/api/conversas/:id', auth.requireAuth, (req, res) => {
+  res.json(conversas.obterConversa(req.params.id));
+});
+
+app.get('/api/conversas/:id/mensagens', auth.requireAuth, (req, res) => {
+  res.json(conversas.listarMensagens(req.params.id));
+});
+
+// handoff: a conversa vira cliente novo
+app.post('/api/conversas/:id/handoff', auth.requireAuth, auth.csrfProtect, (req, res) => {
+  res.status(201).json(conversas.criarLead(req.params.id, req.body || {}, autorDe(req)));
+});
+
+// vincula a um cliente que já existe
+app.post('/api/conversas/:id/vincular', auth.requireAuth, auth.csrfProtect, (req, res) => {
+  const { cliente_id } = req.body || {};
+  if (!cliente_id) return res.status(400).json({ erro: 'Informe o cliente_id' });
+  res.json(conversas.vincular(req.params.id, cliente_id));
+});
+
+app.post('/api/conversas/:id/arquivar', auth.requireAuth, auth.csrfProtect, (req, res) => {
+  res.json(conversas.arquivar(req.params.id));
+});
+
+app.post('/api/conversas/:id/desarquivar', auth.requireAuth, auth.csrfProtect, (req, res) => {
+  res.json(conversas.desarquivar(req.params.id));
+});
+
+// =================== CANAL: configuração (somente admin) ===================
+// Devolve só o que NÃO é segredo: credencial e segredo do webhook vivem no .env e
+// nunca saem por aqui — a tela vê apenas se estão presentes (FR-015).
+app.get('/api/canal/whatsapp', auth.requireAuth, auth.requireAdmin, (req, res) => {
+  res.json(whatsapp.configPublica(`${req.protocol}://${req.get('host')}`));
+});
+
+app.post('/api/canal/whatsapp/testar', auth.requireAuth, auth.csrfProtect, auth.requireAdmin, async (req, res, next) => {
+  try {
+    res.json(await whatsapp.testarConexao());
+  } catch (e) {
+    next(e);
+  }
 });
 
 // =================== TELA "HOJE" ===================
@@ -242,7 +339,10 @@ async function iniciar() {
   // Servidor MCP autenticado: o módulo é ESM, carregado por import() dinâmico a partir do CommonJS.
   // requireBearer garante que nenhuma ferramenta executa sem credencial válida (sem anônimo).
   const { criarHandlerMcp } = await import('./mcp/server.mjs');
-  const handlerMcp = criarHandlerMcp({ crmService: crm });
+  // Catálogo único de serviço para as ferramentas: clientes/funil (crm-service) e
+  // canal de entrada (conversas-service) no mesmo objeto, para que o agente tenha a
+  // mesma superfície que a interface (paridade — Princípio III).
+  const handlerMcp = criarHandlerMcp({ crmService: { ...crm, ...conversas } });
   app.post('/mcp', mcpLimiter, auth.requireBearer, (req, res) => handlerMcp(req, res));
 
   // ---- arquivos estáticos (front) ----

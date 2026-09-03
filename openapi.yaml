@@ -43,6 +43,16 @@ tags:
     description: Somente admin via sessão
   - name: API Keys
     description: Somente admin via sessão
+  - name: Conversas
+    description: >-
+      Canal de entrada (WhatsApp). A conversa existe antes de haver cliente: ela espera
+      na fila até alguém decidir se vira lead. Nada aqui cria cliente automaticamente.
+  - name: Canal
+    description: Configuração do canal de entrada — somente admin via sessão
+  - name: Webhooks
+    description: >-
+      Recebimento de mensagens do provedor. Único caminho sem sessão e sem chave de API:
+      autentica por segredo compartilhado, porque quem chama é o provedor.
 
 security:
   - bearerAuth: []
@@ -414,6 +424,238 @@ paths:
               schema: { $ref: '#/components/schemas/DashboardResponse' }
         '401': { $ref: '#/components/responses/Erro401' }
 
+  /api/conversas:
+    get:
+      tags: [Conversas]
+      summary: Listar conversas do canal de entrada
+      description: |
+        Fila de conversas recebidas, mais recentes primeiro.
+
+        Para as conversas ainda **sem** cliente, o CRM procura um cadastro cujo telefone
+        termine com os mesmos 8 dígitos e devolve o candidato em `cliente_sugerido`. É
+        **sugestão**: nenhuma vinculação acontece sem confirmação explícita.
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema: { type: string, enum: [aberta, vinculada, arquivada] }
+          description: Filtra pelo estado; omita para trazer todas.
+      responses:
+        '200':
+          description: Lista de conversas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConversaLista' }
+        '400': { $ref: '#/components/responses/Erro400' }
+        '401': { $ref: '#/components/responses/Erro401' }
+
+  /api/conversas/{id}:
+    get:
+      tags: [Conversas]
+      summary: Conversa + histórico de mensagens
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      responses:
+        '200':
+          description: Conversa com as mensagens em ordem cronológica
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversaDetalhe' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+
+  /api/conversas/{id}/mensagens:
+    get:
+      tags: [Conversas]
+      summary: Mensagens da conversa
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      responses:
+        '200':
+          description: Mensagens em ordem cronológica
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Mensagem' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+
+  /api/conversas/{id}/handoff:
+    post:
+      tags: [Conversas]
+      summary: Transformar a conversa em cliente novo
+      description: |
+        Cria o cliente e importa o histórico da conversa como interações, preservando
+        **quando** cada mensagem aconteceu (e não a data do handoff).
+
+        Nome e telefone saem da conversa quando não informados; `origem` nasce como
+        `whatsapp`. A autoria segue a credencial: sessão grava `humano`, chave de API grava `ia`.
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HandoffRequest' }
+      responses:
+        '201':
+          description: Cliente criado e conversa vinculada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HandoffResponse' }
+        '400':
+          description: Sem nome — a conversa não tinha nome de perfil e nenhum foi informado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+        '409':
+          description: Conversa já vinculada a um cliente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+
+  /api/conversas/{id}/vincular:
+    post:
+      tags: [Conversas]
+      summary: Vincular a conversa a um cliente existente
+      description: Importa o histórico para a ficha do cliente informado, evitando duplicata.
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cliente_id]
+              properties:
+                cliente_id: { type: integer, description: Cliente que receberá o histórico }
+      responses:
+        '200':
+          description: Conversa vinculada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VinculoResponse' }
+        '400': { $ref: '#/components/responses/Erro400' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+        '409':
+          description: Conversa já vinculada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+
+  /api/conversas/{id}/arquivar:
+    post:
+      tags: [Conversas]
+      summary: Arquivar a conversa
+      description: >-
+        Tira da fila sem virar lead. Reversível — e se chegar mensagem nova, a conversa
+        volta sozinha para a fila, porque o assunto foi retomado.
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      responses:
+        '200':
+          description: Conversa arquivada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversaDetalhe' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+
+  /api/conversas/{id}/desarquivar:
+    post:
+      tags: [Conversas]
+      summary: Devolver a conversa à fila
+      parameters: [{ $ref: '#/components/parameters/IdConversa' }]
+      responses:
+        '200':
+          description: Conversa de volta à fila
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConversaDetalhe' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404': { $ref: '#/components/responses/Erro404' }
+
+  /api/canal/whatsapp:
+    get:
+      tags: [Canal]
+      summary: Estado da configuração do canal
+      description: |
+        Somente admin via sessão. Devolve **apenas o que não é segredo**: a credencial do
+        provedor e o segredo do webhook vivem no `.env` e nunca saem por aqui — a resposta
+        informa só se estão presentes.
+      responses:
+        '200':
+          description: Configuração pública do canal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CanalConfig' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '403': { $ref: '#/components/responses/Erro403Admin' }
+
+  /api/canal/whatsapp/testar:
+    post:
+      tags: [Canal]
+      summary: Testar a conexão com o provedor
+      description: Somente admin via sessão. Consulta o provedor na hora e informa o estado da instância.
+      responses:
+        '200':
+          description: Resultado do teste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  conectado: { type: boolean }
+                  detalhe: { type: string, example: 'Instância conectada ao WhatsApp.' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '403': { $ref: '#/components/responses/Erro403Admin' }
+
+  /api/webhooks/whatsapp/{provedor}:
+    post:
+      tags: [Webhooks]
+      summary: Receber mensagens do provedor
+      description: |
+        Endereço que o provedor chama a cada mensagem. **Não** usa sessão nem chave de API:
+        quem chama é o provedor, que não tem como carregar credencial de pessoa nem de agente.
+
+        A autenticação é um **segredo compartilhado** (`WHATSAPP_WEBHOOK_SECRET`), enviado no
+        header `x-webhook-token` — ou, se o provedor não permitir headers customizados, como
+        último segmento do caminho (`/api/webhooks/whatsapp/{provedor}/{segredo}`). A comparação
+        é feita em tempo constante. Sem segredo válido: `401`, sem gravar nada.
+
+        A resposta é imediata e o processamento acontece em seguida — provedor que espera
+        interpreta demora como falha e reenvia. O reenvio é inofensivo: mensagens são
+        identificadas pelo id do provedor e a repetida é ignorada.
+
+        Mensagens de grupo e de listas de transmissão são descartadas sem criar conversa.
+      security: []
+      parameters:
+        - name: provedor
+          in: path
+          required: true
+          schema: { type: string, enum: [evolution] }
+        - name: x-webhook-token
+          in: header
+          required: false
+          schema: { type: string }
+          description: Segredo compartilhado. Obrigatório quando não enviado pelo caminho.
+      requestBody:
+        required: true
+        description: Payload no formato do provedor. O adaptador converte antes de qualquer regra de negócio.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEvolution' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Erro401' }
+        '404':
+          description: Provedor desconhecido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Erro' }
+
   /api/keys:
     get:
       tags: [API Keys]
@@ -480,6 +722,12 @@ components:
       in: path
       required: true
       description: ID do lead
+      schema: { type: integer }
+    IdConversa:
+      name: id
+      in: path
+      required: true
+      description: ID da conversa
       schema: { type: integer }
 
   responses:
@@ -826,3 +1074,168 @@ components:
           type: string
           description: Segredo completo — mostrado UMA única vez.
           example: "crm_cfee0db15f4292824106b073409bdac6"
+
+    # ===== Canal de entrada (WhatsApp) =====
+
+    Conversa:
+      type: object
+      properties:
+        id: { type: integer }
+        provedor: { type: string, example: evolution }
+        instancia: { type: string, example: consultoria-01 }
+        telefone:
+          type: string
+          description: Como o provedor entrega — só dígitos, com código do país.
+          example: "5511987654321"
+        telefone_chave:
+          type: string
+          description: 8 últimos dígitos, usados para reconhecer um cliente já cadastrado.
+          example: "87654321"
+        nome_perfil: { type: string, nullable: true, example: "Paulo Menezes" }
+        cliente_id:
+          type: integer
+          nullable: true
+          description: Nulo até alguém decidir que a conversa é um lead.
+        estado: { type: string, enum: [aberta, vinculada, arquivada] }
+        consentimento:
+          type: string
+          enum: [optin, optout, desconhecido]
+          description: Existe para as campanhas (fase F4); nesta fase não decide nada.
+        ultima_mensagem_em: { type: string, example: "2026-05-30 09:15:00" }
+        created_at: { type: string }
+
+    ConversaLista:
+      allOf:
+        - $ref: '#/components/schemas/Conversa'
+        - type: object
+          properties:
+            cliente_nome: { type: string, nullable: true }
+            total_mensagens: { type: integer }
+            ultima_mensagem_texto: { type: string, nullable: true }
+            ultima_mensagem_tipo: { type: string, nullable: true }
+            cliente_sugerido:
+              nullable: true
+              description: >-
+                Cliente cujo telefone termina com os mesmos 8 dígitos. É sugestão para
+                confirmação — o CRM nunca vincula sozinho.
+              allOf: [{ $ref: '#/components/schemas/ClienteSugerido' }]
+
+    ClienteSugerido:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        empresa: { type: string, nullable: true }
+        telefone: { type: string, nullable: true }
+
+    ConversaDetalhe:
+      allOf:
+        - $ref: '#/components/schemas/Conversa'
+        - type: object
+          properties:
+            cliente_nome: { type: string, nullable: true }
+            mensagens:
+              type: array
+              items: { $ref: '#/components/schemas/Mensagem' }
+
+    Mensagem:
+      type: object
+      properties:
+        id: { type: integer }
+        conversa_id: { type: integer }
+        externo_id:
+          type: string
+          nullable: true
+          description: Identificador do provedor — é o que impede o reenvio de duplicar.
+        direcao: { type: string, enum: [entrada, saida] }
+        tipo: { type: string, enum: [texto, imagem, audio, documento, contato, outro] }
+        texto: { type: string, nullable: true }
+        midia_url:
+          type: string
+          nullable: true
+          description: Referência no provedor. O CRM não baixa nem armazena o arquivo.
+        status: { type: string, nullable: true, enum: [recebida, enviada, entregue, lida, falhou] }
+        enviada_por: { type: string, enum: [contato, humano, ia, campanha] }
+        timestamp: { type: string, example: "2026-05-30 09:15:00" }
+        created_at: { type: string }
+
+    HandoffRequest:
+      type: object
+      description: >-
+        Tudo é opcional: sem `nome` o CRM usa o nome de perfil da conversa, e sem
+        `telefone` usa o número da conversa. `origem` nasce como "whatsapp".
+      properties:
+        nome: { type: string, example: "Paulo Menezes" }
+        empresa: { type: string }
+        cargo: { type: string }
+        email: { type: string }
+        telefone: { type: string }
+        origem: { type: string, example: whatsapp }
+        tipo_cliente: { type: string, enum: [b2b, autonomo, publico] }
+        etapa: { type: string, enum: [novo, qualificacao, reuniao, proposta] }
+        valor_estimado: { type: number }
+        proxima_acao: { type: string }
+        proxima_acao_data: { type: string, format: date }
+
+    HandoffResponse:
+      type: object
+      properties:
+        cliente: { $ref: '#/components/schemas/Lead' }
+        conversa: { $ref: '#/components/schemas/ConversaDetalhe' }
+        interacoes_importadas:
+          type: integer
+          description: Mensagens copiadas para o histórico do cliente, com a data original de cada uma.
+
+    VinculoResponse:
+      type: object
+      properties:
+        conversa: { $ref: '#/components/schemas/ConversaDetalhe' }
+        interacoes_importadas: { type: integer }
+
+    CanalConfig:
+      type: object
+      description: Só o que não é segredo. A credencial e o segredo do webhook nunca saem daqui.
+      properties:
+        provedor: { type: string, example: evolution }
+        provedorSuportado: { type: boolean }
+        baseUrl: { type: string, nullable: true }
+        instancia: { type: string, nullable: true }
+        numero: { type: string, nullable: true }
+        credencialPresente:
+          type: boolean
+          description: Se WHATSAPP_TOKEN está definido no ambiente — o valor jamais é devolvido.
+        segredoWebhookPresente:
+          type: boolean
+          description: Sem ele o recebimento fica fechado e recusa todas as chamadas.
+        webhookUrl:
+          type: string
+          description: Endereço a cadastrar no painel do provedor.
+          example: "https://mentoria.crm.better-knowledge.com/api/webhooks/whatsapp/evolution"
+
+    WebhookEvolution:
+      type: object
+      description: >-
+        Formato do evento `messages.upsert` da Evolution API. Documentado aqui porque é o
+        contrato de entrada, mas nenhuma regra de negócio o enxerga: o adaptador converte
+        para o formato interno antes.
+      properties:
+        event: { type: string, example: messages.upsert }
+        instance: { type: string, example: consultoria-01 }
+        data:
+          type: object
+          properties:
+            key:
+              type: object
+              properties:
+                remoteJid:
+                  type: string
+                  description: "Sufixo define o tipo: @s.whatsapp.net é pessoa, @g.us é grupo (descartado)."
+                  example: "5511987654321@s.whatsapp.net"
+                fromMe: { type: boolean }
+                id: { type: string, example: "3EB0XXXX" }
+            pushName: { type: string, example: "Paulo Menezes" }
+            message:
+              type: object
+              description: O texto muda de lugar conforme o tipo (conversation, extendedTextMessage.text, caption da mídia).
+            messageType: { type: string, example: conversation }
+            messageTimestamp: { type: integer, description: Epoch em segundos., example: 1786900000 }

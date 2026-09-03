@@ -107,16 +107,68 @@ export const TOOLS = [
   // ----- LGPD (paridade total — FR-013) -----
   {
     name: 'exportar_cliente',
-    description: 'Exporta todos os dados de um cliente (ficha + interações) para portabilidade LGPD.',
+    description: 'Exporta todos os dados de um cliente (ficha + interações + conversas de WhatsApp) para portabilidade LGPD.',
     inputSchema: { id: idCliente },
     annotations: { title: 'Exportar cliente', readOnlyHint: true, openWorldHint: false },
-    run: (crm, autor, { id }) => crm.exportarCliente(id),
+    run: (crm, autor, { id }) => crm.exportarClienteCompleto(id),
   },
   {
     name: 'excluir_cliente',
-    description: 'EXCLUI PERMANENTEMENTE um cliente e seu histórico (apagamento LGPD). Irreversível — confirme antes.',
+    description: 'EXCLUI PERMANENTEMENTE um cliente, seu histórico e suas conversas (apagamento LGPD). Irreversível — confirme antes.',
     inputSchema: { id: idCliente },
     annotations: { title: 'Excluir cliente', readOnlyHint: false, idempotentHint: true, destructiveHint: true, openWorldHint: false },
-    run: (crm, autor, { id }) => crm.excluirCliente(id),
+    run: (crm, autor, { id }) => crm.excluirClienteCompleto(id),
+  },
+
+  // ----- Canal de entrada: conversas de WhatsApp (feature 002) -----
+  // Mesma superfície da interface (Princípio III). Escrita continua derivando a autoria
+  // da credencial: um lead criado por aqui nasce marcado como IA.
+  {
+    name: 'listar_conversas',
+    description:
+      'Lista as conversas de WhatsApp recebidas, mais recentes primeiro. Cada conversa traz telefone, '
+      + 'nome do perfil, prévia da última mensagem, estado (aberta/vinculada/arquivada) e, quando o telefone '
+      + 'bate com um cliente já cadastrado, o candidato em `cliente_sugerido` — sugestão para confirmar, '
+      + 'nunca vínculo automático. Filtre por estado para ver só a fila em aberto.',
+    inputSchema: {
+      estado: z.enum(['aberta', 'vinculada', 'arquivada']).optional()
+        .describe('Filtra por estado; omita para trazer todas'),
+    },
+    annotations: { title: 'Listar conversas', readOnlyHint: true, openWorldHint: false },
+    run: (crm, autor, { estado }) => crm.listarConversas({ estado }),
+  },
+  {
+    name: 'obter_conversa',
+    description: 'Retorna uma conversa com todo o histórico de mensagens, em ordem cronológica.',
+    inputSchema: { id: z.number().int().positive().describe('ID da conversa (conversas.id)') },
+    annotations: { title: 'Obter conversa', readOnlyHint: true, openWorldHint: false },
+    run: (crm, autor, { id }) => crm.obterConversa(id),
+  },
+  {
+    name: 'criar_lead_de_conversa',
+    description:
+      'Transforma uma conversa em cliente novo (handoff) e importa o histórico como interações. '
+      + 'Use apenas quando a conversa for claramente comercial — nem toda conversa é lead. '
+      + 'Nome e telefone saem da própria conversa quando não informados; a origem nasce como "whatsapp". '
+      + 'O lead é registrado como criado por IA.',
+    inputSchema: {
+      id: z.number().int().positive().describe('ID da conversa'),
+      nome: z.string().min(1).optional().describe('Obrigatório se a conversa não tiver nome de perfil'),
+      ...camposCliente,
+    },
+    annotations: { title: 'Criar lead da conversa', readOnlyHint: false, idempotentHint: false, openWorldHint: false },
+    run: (crm, autor, { id, ...dados }) => crm.criarLead(id, dados, autor),
+  },
+  {
+    name: 'vincular_conversa',
+    description:
+      'Vincula uma conversa a um cliente que já existe e importa o histórico para a ficha dele. '
+      + 'Use quando `cliente_sugerido` indicar que o telefone já está cadastrado, evitando duplicata.',
+    inputSchema: {
+      id: z.number().int().positive().describe('ID da conversa'),
+      cliente_id: idCliente,
+    },
+    annotations: { title: 'Vincular conversa', readOnlyHint: false, idempotentHint: true, openWorldHint: false },
+    run: (crm, autor, { id, cliente_id }) => crm.vincular(id, cliente_id),
   },
 ];
