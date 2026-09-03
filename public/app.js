@@ -731,7 +731,7 @@ function listaAtencao(titulo, nota, itens, vazio) {
 async function carregarDashboard() {
   const d = await api('GET', '/api/dashboard');
   const k = d.kpis;
-  const CORES = { ganho: 'var(--success)', perda: 'var(--danger)', destaque: 'var(--ac-orange)', neutro: 'var(--ac-stone)' };
+  const CORES = { ganho: 'var(--success)', perda: 'var(--danger)', destaque: 'var(--pi-green)', neutro: 'var(--pi-gray)' };
 
   // ---- aviso quando ainda não há história suficiente para as séries ----
   const mesesComFecho = d.serie.filter(m => m.ganhos || m.perdidos).length;
@@ -775,12 +775,12 @@ async function carregarDashboard() {
       `<span><i style="background:var(--success)"></i>Ganhos</span>
        <span><i style="background:var(--danger)"></i>Perdidos</span>`)
     + caixaGrafico('Receita ganha acumulada', 'Soma corrida dos negócios ganhos no período.',
-      svgLinha(d.serie, 'valorGanho', 'var(--ac-orange)'))
+      svgLinha(d.serie, 'valorGanho', 'var(--pi-green)'))
     + caixaGrafico('Novos leads por mês', 'Quantos entraram no funil — mede geração de demanda.',
       svgBarrasAgrupadas(d.serie, [{ campo: 'novos', nome: 'Novos leads', cor: CORES.destaque }]))
     + caixaGrafico('Quem cadastra os leads', 'Adoção do agente de IA frente ao cadastro manual.',
       barrasHorizontais([
-        { nome: 'Humano', valor: d.autoria.humano, rotulo: d.autoria.humano, cor: 'var(--ac-graphite)' },
+        { nome: 'Humano', valor: d.autoria.humano, rotulo: d.autoria.humano, cor: 'var(--pi-slate)' },
         { nome: 'IA', valor: d.autoria.ia, rotulo: d.autoria.ia, cor: CORES.destaque },
       ]));
 
@@ -807,7 +807,7 @@ async function carregarDashboard() {
     + caixaGrafico('Por tipo de cliente', 'Distribuição da carteira.',
       barrasHorizontais(d.tipos.map(t => ({
         nome: TIPOS[t.tipo] || t.tipo, sub: fmtMoeda(t.valor) || 'R$ 0',
-        valor: t.qtd, rotulo: t.qtd, cor: 'var(--ac-graphite)',
+        valor: t.qtd, rotulo: t.qtd, cor: 'var(--pi-slate)',
       }))));
 
   // ---- camada 4: listas de ação ----
